@@ -401,6 +401,94 @@ class Runtime:
     def wait_for_dind(self) -> dict:
         return self.wait_for("rootless DIND TLS/API", self.check_dind)
 
+    def start_opencode(self, model: str) -> None:
+        """Start OpenCode on this run's private network."""
+
+        from prosaic.opencode_config import build_opencode_environment
+
+        if not hasattr(self, "dind_name"):
+            raise RuntimeErrorBase("DIND must be started before OpenCode")
+        if not hasattr(self, "certs_volume"):
+            raise RuntimeErrorBase("DIND certificate volume is missing")
+
+        self.opencode_name = f"prosaic-{self.run_id}-opencode"
+        self.opencode_image = self.image_settings.get(
+            "agent", "prosaic-opencode:dev"
+        )
+
+        environment = build_opencode_environment(
+            f"http://{ADAPTER_ALIAS}:{ADAPTER_PORT}",
+            model,
+        )
+
+        self.log(f"Starting OpenCode using {self.opencode_image}")
+
+        arguments = [
+            "run", "--detach",
+            "--name", self.opencode_name,
+            "--label", "prosaic.managed=true",
+            "--label", f"prosaic.run_id={self.run_id}",
+            "--network", self.network_name,
+            "--workdir", "/src",
+            "--mount",
+            f"type=bind,src={self.project / 'source'},dst=/src",
+            "--mount",
+            f"type=bind,src={self.project / 'worklog'},dst=/doc",
+            "--mount",
+            f"type=volume,src={self.certs_volume},"
+            "dst=/run/prosaic-docker-certs,readonly",
+            "--env", "DOCKER_HOST=tcp://docker:2376",
+            "--env", "DOCKER_TLS_VERIFY=1",
+            "--env", "DOCKER_CERT_PATH=/run/prosaic-docker-certs/client",
+        ]
+
+        for key, value in environment.items():
+            arguments.extend(["--env", f"{key}={value}"])
+
+        arguments.extend([
+            "--entrypoint", "/bin/sh",
+            self.opencode_image,
+            "-c", "while :; do sleep 3600; done",
+        ])
+
+        self.docker(*arguments)
+
+        self.metadata["opencode"] = self.opencode_name
+        self.metadata["opencode_image"] = self.opencode_image
+        self.metadata["opencode_created"] = True
+        self.save_metadata()
+
+    def check_opencode(self) -> dict:
+        """Verify OpenCode is running and can reach its private DIND daemon."""
+
+        state = self.docker(
+            "inspect", "--format", "{{.State.Status}}",
+            self.opencode_name, check=False,
+        )
+        if state != "running":
+            logs = self.docker("logs", self.opencode_name, check=False)
+            raise ReadinessError(
+                f"OpenCode container stopped (state={state}). "
+                f"Container logs:\\n{logs}"
+            )
+
+        version = self.docker(
+            "exec", self.opencode_name, "opencode", "--version"
+        )
+        docker_version = self.docker(
+            "exec", self.opencode_name,
+            "docker", "info", "--format", "{{.ServerVersion}}",
+        )
+
+        return {
+            "opencode_version": version,
+            "dind_server_version": docker_version,
+        }
+
+    def wait_for_opencode(self) -> dict:
+        return self.wait_for("OpenCode container and DIND connection",
+                             self.check_opencode)
+
     def _resource_labels(self, resource_type: str, name: str) -> dict:
         if resource_type == "container":
             output = self.docker(
@@ -445,6 +533,8 @@ class Runtime:
         container_names = [self.adapter_name]
         if hasattr(self, "dind_name"):
             container_names.insert(0, self.dind_name)
+        if hasattr(self, "opencode_name"):
+            container_names.insert(0, self.opencode_name)
 
         for name in container_names:
             actual = self._resource_labels("container", name)
