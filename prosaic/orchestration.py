@@ -41,9 +41,26 @@ def load_run(project: Path, run_id: str) -> dict:
     return state
 
 
-def create_run(project: Path, max_revisions: int = 2) -> dict:
-    if not isinstance(max_revisions, int) or not 0 <= max_revisions <= 20:
+def create_run(
+    project: Path,
+    max_revisions: int = 2,
+    max_coder_iterations: int = 3,
+) -> dict:
+    if (
+        isinstance(max_revisions, bool)
+        or not isinstance(max_revisions, int)
+        or not 0 <= max_revisions <= 20
+    ):
         raise ValueError("max_revisions must be an integer from 0 to 20")
+
+    if (
+        isinstance(max_coder_iterations, bool)
+        or not isinstance(max_coder_iterations, int)
+        or not 1 <= max_coder_iterations <= 20
+    ):
+        raise ValueError(
+            "max_coder_iterations must be an integer from 1 to 20"
+        )
 
     project = project.resolve()
     if not (project / "prosaic.json").is_file():
@@ -68,6 +85,8 @@ def create_run(project: Path, max_revisions: int = 2) -> dict:
         "current_role": "analyst",
         "max_revisions": max_revisions,
         "revisions": 0,
+        "max_coder_iterations": max_coder_iterations,
+        "coder_iterations_exhausted": False,
         "attempts": [],
         "review_verdict": None,
     }
@@ -89,6 +108,7 @@ def start_role(project: Path, run_id: str) -> dict:
         "finished_at": None,
         "error": None,
         "verdict": None,
+        "iterations": [],
     })
     state["status"] = "running"
     _save(state, _run_directory(project, run_id) / "state.json")
@@ -104,6 +124,76 @@ def _running_attempt(state: dict) -> dict:
     if attempt["role"] != state["current_role"]:
         raise ValueError("Active attempt does not match current role")
     return attempt
+
+
+def record_coder_iteration(
+    project: Path,
+    run_id: str,
+    *,
+    status: str,
+    summary: str,
+    stdout_log: str | None = None,
+    stderr_log: str | None = None,
+) -> dict:
+    """Persist one completed iteration of the active coder phase."""
+
+    allowed_statuses = {
+        "continue",
+        "ready_for_review",
+        "iteration_limit_reached",
+    }
+    if status not in allowed_statuses:
+        raise ValueError(
+            "Invalid coder iteration status: "
+            f"{status!r}"
+        )
+    if not isinstance(summary, str) or not summary.strip():
+        raise ValueError("Coder iteration summary must not be empty")
+
+    for name, value in (
+        ("stdout_log", stdout_log),
+        ("stderr_log", stderr_log),
+    ):
+        if value is not None and not isinstance(value, str):
+            raise ValueError(f"{name} must be a string or None")
+
+    state = load_run(project, run_id)
+    attempt = _running_attempt(state)
+
+    if attempt["role"] != "coder":
+        raise ValueError("Coder iterations can only be recorded during a coder attempt")
+
+    iterations = attempt.setdefault("iterations", [])
+    iteration_number = len(iterations) + 1
+    maximum = state.get("max_coder_iterations", 3)
+
+    if iteration_number > maximum:
+        raise ValueError("Coder iteration limit has already been reached")
+
+    if status == "iteration_limit_reached" and iteration_number != maximum:
+        raise ValueError(
+            "iteration_limit_reached is only valid on the final iteration"
+        )
+
+    if status == "continue" and iteration_number == maximum:
+        raise ValueError(
+            "The final coder iteration cannot request another iteration"
+        )
+
+    iterations.append({
+        "iteration": iteration_number,
+        "status": status,
+        "summary": summary.strip(),
+        "stdout_log": stdout_log,
+        "stderr_log": stderr_log,
+        "recorded_at": _now(),
+    })
+
+    if status == "iteration_limit_reached":
+        state["coder_iterations_exhausted"] = True
+
+    _save(state, _run_directory(project, run_id) / "state.json")
+    return state
 
 
 def complete_role(
@@ -137,7 +227,11 @@ def complete_role(
         state["status"] = "ready"
     elif verdict == "approved":
         state["current_role"] = None
-        state["status"] = "approved"
+        state["status"] = (
+            "coder_iterations_exhausted"
+            if state.get("coder_iterations_exhausted")
+            else "approved"
+        )
     elif state["revisions"] < state["max_revisions"]:
         state["revisions"] += 1
         state["current_role"] = "coder"

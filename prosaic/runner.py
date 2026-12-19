@@ -59,6 +59,38 @@ def parse_reviewer_verdict(review: str) -> str:
     return markers[0]
 
 
+def parse_coder_status(log: str) -> str:
+    """Require exactly one coder status marker as the final non-empty line."""
+
+    pattern = re.compile(
+        r"^PROSAIC_CODER_STATUS: (continue|ready_for_review)$"
+    )
+    lines = log.splitlines()
+    markers = [
+        match.group(1)
+        for line in lines
+        if (match := pattern.fullmatch(line.strip()))
+    ]
+
+    if len(markers) != 1:
+        raise WorkflowError(
+            "Coder log must contain exactly one standalone status marker: "
+            "PROSAIC_CODER_STATUS: continue or "
+            "PROSAIC_CODER_STATUS: ready_for_review"
+        )
+
+    final_line = next(
+        (line.strip() for line in reversed(lines) if line.strip()),
+        "",
+    )
+    if not pattern.fullmatch(final_line):
+        raise WorkflowError(
+            "Coder status marker must be the final non-empty line"
+        )
+
+    return markers[0]
+
+
 def _load_role_prompt(project: Path, role: str, defaults: dict) -> tuple[dict, str]:
     path = project / "prompts" / f"{role}.md"
     try:

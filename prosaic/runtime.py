@@ -527,6 +527,7 @@ class Runtime:
         timeout: int | None = None,
         context: int | None = None,
         temperature: float | None = None,
+        iteration_number: int | None = None,
     ) -> dict:
         """Run one role prompt with its own inference settings."""
 
@@ -541,6 +542,12 @@ class Runtime:
             raise ValueError("Prosaic only supports local Ollama models")
         if isinstance(attempt_number, bool) or not isinstance(attempt_number, int) or attempt_number < 1:
             raise ValueError("attempt_number must be a positive integer")
+        if iteration_number is not None and (
+            isinstance(iteration_number, bool)
+            or not isinstance(iteration_number, int)
+            or iteration_number < 1
+        ):
+            raise ValueError("iteration_number must be a positive integer")
 
         if timeout is None:
             timeout = int(self.execution_settings.get("timeout", 14400))
@@ -599,14 +606,12 @@ class Runtime:
 
         duration = time.monotonic() - started
 
-        stdout_path = (
-            self.run_directory
-            / f"{role}-{attempt_number:02d}.stdout.log"
-        )
-        stderr_path = (
-            self.run_directory
-            / f"{role}-{attempt_number:02d}.stderr.log"
-        )
+        log_stem = f"{role}-{attempt_number:02d}"
+        if iteration_number is not None:
+            log_stem += f"-iteration-{iteration_number:02d}"
+
+        stdout_path = self.run_directory / f"{log_stem}.stdout.log"
+        stderr_path = self.run_directory / f"{log_stem}.stderr.log"
 
         stdout_path.write_text(stdout, encoding="utf-8")
         stderr_path.write_text(stderr, encoding="utf-8")
@@ -620,6 +625,7 @@ class Runtime:
         return {
             "role": role,
             "attempt_number": attempt_number,
+            "iteration_number": iteration_number,
             "returncode": returncode,
             "timed_out": timed_out,
             "duration_seconds": duration,
