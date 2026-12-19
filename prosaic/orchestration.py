@@ -168,3 +168,14 @@ def retry_failed_role(project: Path, run_id: str) -> dict:
     state["status"] = "ready"
     _save(state, _run_directory(project, run_id) / "state.json")
     return state
+
+
+def fail_run(project: Path, run_id: str, error: str) -> dict:
+    """Mark a run failed when infrastructure fails outside a role attempt."""
+    state = load_run(project, run_id)
+    if state["status"] != "ready":
+        raise ValueError("Only a ready run can be failed without an active role")
+    state["status"] = "failed"
+    state["run_error"] = str(error)
+    _save(state, _run_directory(project, run_id) / "state.json")
+    return state

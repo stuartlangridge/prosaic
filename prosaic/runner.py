@@ -1,0 +1,276 @@
+"""Connect Prosaic's persistent state machine to managed OpenCode runs."""
+
+import re
+from pathlib import Path
+
+from prosaic.orchestration import (
+    complete_role,
+    create_run,
+    fail_role,
+    fail_run,
+    load_run,
+    start_role,
+)
+from prosaic.projects import load_settings
+
+
+ROLE_ARTIFACTS = {
+    "analyst": Path("worklog/analysis.md"),
+    "coder": Path("worklog/implementation-log.md"),
+    "reviewer": Path("worklog/review.md"),
+}
+
+VERDICT_PATTERN = re.compile(
+    r"^PROSAIC_VERDICT: (approved|revisions_required)$"
+)
+
+
+class WorkflowError(RuntimeError):
+    """A Prosaic workflow could not complete successfully."""
+
+
+def parse_reviewer_verdict(review: str) -> str:
+    """Accept exactly one explicit, standalone verdict marker."""
+
+    lines = review.splitlines()
+    markers = [
+        match.group(1)
+        for line in lines
+        if (match := VERDICT_PATTERN.fullmatch(line.strip()))
+    ]
+
+    if len(markers) != 1:
+        raise WorkflowError(
+            "Review must contain exactly one standalone verdict marker: "
+            "PROSAIC_VERDICT: approved or "
+            "PROSAIC_VERDICT: revisions_required"
+        )
+
+    final_line = next(
+        (line.strip() for line in reversed(lines) if line.strip()),
+        "",
+    )
+    if not VERDICT_PATTERN.fullmatch(final_line):
+        raise WorkflowError(
+            "Reviewer verdict marker must be the final non-empty line"
+        )
+
+    return markers[0]
+
+
+def _load_role_prompt(project: Path, role: str) -> str:
+    path = project / "prompts" / f"{role}.md"
+    try:
+        prompt = path.read_text(encoding="utf-8")
+    except OSError as exc:
+        raise WorkflowError(
+            f"Cannot read {role} prompt at {path}: {exc}"
+        ) from exc
+
+    if not prompt.strip():
+        raise WorkflowError(f"The {role} prompt is empty: {path}")
+
+    return prompt
+
+
+def _build_prompt(role: str, template: str, task: str) -> str:
+    prompt = (
+        f"{template.rstrip()}\n\n"
+        "## User task\n\n"
+        f"{task.strip()}\n"
+    )
+
+    if role == "reviewer":
+        prompt += """
+## Required machine-readable verdict
+
+Write your complete review to `/doc/review.md`.
+
+The final non-empty line of that file MUST be exactly one of:
+
+PROSAIC_VERDICT: approved
+
+PROSAIC_VERDICT: revisions_required
+
+Use `approved` only when the test suite meets your review criteria.
+Use `revisions_required` when actionable revisions are needed.
+Do not include both markers. Do not put additional text after the marker.
+"""
+    return prompt
+
+
+def _require_updated_artifact(
+    path: Path,
+    previous_mtime: int | None,
+    role: str,
+) -> str:
+    if not path.is_file():
+        raise WorkflowError(
+            f"{role} did not create its required worklog artifact: {path}"
+        )
+
+    if path.stat().st_size == 0:
+        raise WorkflowError(
+            f"{role} produced an empty worklog artifact: {path}"
+        )
+
+    current_mtime = path.stat().st_mtime_ns
+    if previous_mtime is not None and current_mtime <= previous_mtime:
+        raise WorkflowError(
+            f"{role} did not update its required worklog artifact: {path}"
+        )
+
+    return path.read_text(encoding="utf-8")
+
+
+def _record_failure(project: Path, run_id: str, error: Exception) -> None:
+    state = load_run(project, run_id)
+    message = f"{type(error).__name__}: {error}"
+
+    if state["status"] == "running":
+        fail_role(project, run_id, message)
+    elif state["status"] == "ready":
+        fail_run(project, run_id, message)
+
+
+def run_workflow(
+    project: Path,
+    task: str,
+    max_revisions: int = 2,
+    runtime_factory=None,
+) -> dict:
+    """Execute a complete analyst/coder/reviewer workflow."""
+
+    project = Path(project).resolve()
+
+    if not isinstance(task, str) or not task.strip():
+        raise ValueError("A non-empty user task is required")
+
+    settings = load_settings(project)
+    defaults = settings.get("defaults", {})
+    model = defaults.get("model")
+
+    if not isinstance(model, str) or not model.startswith("ollama/"):
+        raise ValueError(
+            "Prosaic only supports locally hosted Ollama models"
+        )
+
+    prompts = {
+        role: _load_role_prompt(project, role)
+        for role in ("analyst", "coder", "reviewer")
+    }
+
+    state = create_run(project, max_revisions=max_revisions)
+    run_id = state["run_id"]
+
+    if runtime_factory is None:
+        from prosaic.runtime import Runtime
+        runtime_factory = Runtime
+
+    runtime = None
+    failure = None
+
+    try:
+        runtime = runtime_factory(project, run_id, settings)
+
+        # Start and verify every component before beginning the first role.
+        runtime.start(model)
+        runtime.start_dind()
+        runtime.wait_for_dind()
+        runtime.start_opencode(model)
+        runtime.wait_for_opencode()
+        runtime.wait_for_opencode_model(model)
+
+        state = load_run(project, run_id)
+
+        while state["status"] == "ready":
+            role = state["current_role"]
+            if role not in prompts:
+                raise WorkflowError(
+                    f"Unexpected role in run state: {role!r}"
+                )
+
+            state = start_role(project, run_id)
+
+            attempt_number = sum(
+                1 for attempt in state["attempts"]
+                if attempt["role"] == role
+            )
+
+            artifact = project / ROLE_ARTIFACTS[role]
+            previous_mtime = (
+                artifact.stat().st_mtime_ns
+                if artifact.is_file()
+                else None
+            )
+
+            prompt = _build_prompt(role, prompts[role], task)
+            result = runtime.execute_opencode(
+                role=role,
+                prompt=prompt,
+                model=model,
+                attempt_number=attempt_number,
+            )
+
+            if result.get("timed_out"):
+                raise WorkflowError(
+                    f"{role} execution timed out. "
+                    f"See {result.get('stderr_log', 'runtime logs')}."
+                )
+
+            if result.get("returncode") != 0:
+                raise WorkflowError(
+                    f"{role} execution failed with exit code "
+                    f"{result.get('returncode')}. "
+                    f"See {result.get('stderr_log', 'runtime logs')}."
+                )
+
+            artifact_content = _require_updated_artifact(
+                artifact,
+                previous_mtime,
+                role,
+            )
+
+            verdict = None
+            if role == "reviewer":
+                verdict = parse_reviewer_verdict(artifact_content)
+
+            state = complete_role(
+                project,
+                run_id,
+                verdict=verdict,
+            )
+
+        if state["status"] not in ("approved", "revisions_exhausted"):
+            raise WorkflowError(
+                f"Workflow stopped in unexpected state: {state['status']}"
+            )
+
+        return state
+
+    except Exception as exc:
+        failure = exc
+        try:
+            _record_failure(project, run_id, exc)
+        except Exception as state_error:
+            exc.add_note(
+                f"Additionally, recording the failed run state failed: "
+                f"{state_error}"
+            )
+        raise WorkflowError(
+            f"Run {run_id} failed: {exc}"
+        ) from exc
+
+    finally:
+        if runtime is not None:
+            try:
+                runtime.cleanup()
+            except Exception as cleanup_error:
+                if failure is None:
+                    raise WorkflowError(
+                        f"Run {run_id} finished, but runtime cleanup failed: "
+                        f"{cleanup_error}"
+                    ) from cleanup_error
+                failure.add_note(
+                    f"Runtime cleanup also failed: {cleanup_error}"
+                )
