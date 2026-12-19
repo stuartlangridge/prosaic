@@ -3,6 +3,7 @@ import sys
 
 from prosaic import __version__
 from prosaic.orchestration import create_run, load_run
+from prosaic.runner import WorkflowError, run_workflow
 from prosaic.projects import (
     create_project,
     find_project,
@@ -30,6 +31,14 @@ def build_parser() -> argparse.ArgumentParser:
 
     commands.add_parser("list", help="List project prompts")
     commands.add_parser("verify", help="Verify project and host services")
+    run = commands.add_parser("run", help="Run the analyst/coder/reviewer workflow")
+    run.add_argument("task", nargs="+", help="Task for the agents to complete")
+    run.add_argument(
+        "--max-revisions",
+        type=int,
+        default=2,
+        help="Maximum coder revisions after the initial implementation (default: 2)",
+    )
 
     runs = commands.add_parser("runs", help="Manage orchestration runs")
     run_commands = runs.add_subparsers(
@@ -102,6 +111,19 @@ def main() -> int:
             )
             return 1
 
+        if args.command == "run":
+            state = run_workflow(
+                project,
+                " ".join(args.task),
+                max_revisions=args.max_revisions,
+            )
+            print_run(state)
+            if state["status"] == "approved":
+                return 0
+            if state["status"] == "revisions_exhausted":
+                return 2
+            return 1
+
         if args.command == "list":
             prompts = list_prompts(project)
 
@@ -137,7 +159,7 @@ def main() -> int:
                 print_run(load_run(project, args.run_id))
                 return 0
 
-    except (OSError, ValueError, FileExistsError) as exc:
+    except (OSError, ValueError, FileExistsError, WorkflowError) as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 1
 
