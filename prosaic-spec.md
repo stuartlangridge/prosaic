@@ -795,3 +795,32 @@ project was populated.
 - Reviewer approval does not erase the fact that the coder iteration budget was exhausted.
 
 <!-- END PROSAIC_CODER_LOOP_CLI_REQUIREMENTS -->
+
+
+<!-- PROSAIC_HOST_CHECKOUT_DEVELOPMENT_MODE -->
+## Development execution outside the Prosaic container
+
+The intended production execution context is the Prosaic container started
+by the host launcher. Its adapter reaches host Ollama using the Docker
+host-gateway address `host.docker.internal:11434`.
+
+Running the Python application directly from a host source checkout is a
+development-only execution mode, not the intended production architecture.
+
+In this mode, `host.docker.internal` must not be assumed to resolve.
+The Ollama service URL must be explicitly overridden to
+`http://localhost:11434` for host-side verification and other direct
+host-side operations that contact Ollama.
+
+The development instructions must document:
+- How to run Prosaic directly from the source checkout.
+- How to override the Ollama service URL for host-side execution.
+- That the override is specific to host-side development.
+- That the normal containerised runtime must retain its host-gateway
+  endpoint and must not inherit an inappropriate host-loopback URL.
+
+Host-side verification failure caused by an unresolvable Docker host-gateway
+name must be diagnosed as an execution-context/configuration mismatch,
+not as proof that Ollama is unavailable.
+
+<!-- END PROSAIC_HOST_CHECKOUT_DEVELOPMENT_MODE -->

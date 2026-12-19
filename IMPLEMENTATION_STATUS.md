@@ -717,3 +717,33 @@ Establish which source revision is current before proposing changes.
 Do not mark these outstanding items complete based solely on unit or fake-runtime tests.
 
 <!-- END PROSAIC_CODER_LOOP_IMPLEMENTATION_2026-12-19 -->
+
+
+<!-- PROSAIC_HOST_CHECKOUT_DEVELOPMENT_STATUS -->
+## Host-checkout development execution — 2026-12-19
+
+A fresh project was created using the standard `prosaic new` command at
+`/tmp/prosaic-live-workflow-test`.
+
+Project creation and metadata, directory, settings, and Docker checks passed.
+Host-side `prosaic verify` failed at Ollama connectivity because the
+application was run directly from the source checkout and attempted to
+resolve the container-oriented `host.docker.internal` endpoint.
+
+This is an execution-context mismatch. It does not establish that host
+Ollama is unavailable.
+
+Required follow-up:
+- Document the direct-host development mode.
+- Use `http://localhost:11434` as the Ollama endpoint for direct host-side
+  verification.
+- Keep the Docker host-gateway endpoint for the intended containerised
+  runtime.
+- Verify both modes independently.
+- Do not treat the host-checkout path as a substitute for testing the
+  launcher-managed Prosaic container.
+
+The exact configuration key/override mechanism must be confirmed against
+the current source before publishing copy-and-paste development commands.
+
+<!-- END PROSAIC_HOST_CHECKOUT_DEVELOPMENT_STATUS -->
