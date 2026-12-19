@@ -509,3 +509,173 @@ Still outstanding:
 - Select differentiated bundled defaults based on locally available models.
 - Demonstrate the complete two-loop workflow with real local models.
 <!-- /PROSAIC_ROLE_SETTINGS_INTEGRATION_UPDATE -->
+
+
+<!-- PROSAIC_IMPLEMENTATION_HANDOVER_2026-12-19 -->
+## Implementation handover — 2026-12-19
+
+This section records the demonstrated implementation state and the
+remaining work at the point implementation is paused.
+
+### Implemented and tested
+
+#### CLI and project workflow
+- `prosaic run` is integrated into the CLI.
+- Task text is forwarded to the workflow runner.
+- `--max-revisions` controls the reviewer outer-loop revision limit.
+- CLI dispatch behaviour has been tested, including exit statuses for
+  approval and exhausted revisions.
+- `prosaic new` creates the project structure and bundled prompts.
+- Project verification has been exercised against the host Docker
+  installation and local Ollama service.
+
+#### Persistent orchestration
+- Run state is persisted under the project worklog.
+- Role attempts and their outcomes are recorded.
+- The outer state machine supports analyst, coder and reviewer phases.
+- Reviewer approval, revision requests and revision exhaustion are
+  represented as distinct outcomes.
+- Failure handling persists run or active-role failure information.
+
+#### Prompt parsing and role configuration
+- `prosaic/prompt_files.py` parses YAML front matter.
+- Supported role settings are model, context and temperature.
+- Defaults are inherited from project settings.
+- Cloud model identifiers are rejected.
+- Parser tests cover valid and invalid front matter, inherited defaults,
+  missing settings, invalid values and CRLF input.
+- The three bundled prompts have been checked for successful parsing.
+- `prosaic/opencode_config.py` builds role-specific OpenCode model
+  configuration, including context and temperature settings.
+- Runtime execution passes the role-specific configuration to OpenCode.
+
+#### Runner integration regression test
+- `tests/test_runner_role_settings.py` exercises the real workflow runner
+  and persistent orchestration state machine with a fake runtime.
+- It verifies distinct model, context and temperature settings for all
+  three roles.
+- It verifies that YAML front matter is not sent as prompt text.
+- It verifies that all role models are checked before agent execution.
+- It verifies reviewer rejection followed by a coder retry and eventual
+  reviewer approval.
+- It verifies that the coder retry retains its role configuration and
+  prompt while its attempt number increments.
+- Runtime cleanup is checked.
+
+The complete automated test suite was run on 2026-12-19:
+**22 tests passed.**
+
+These tests include mocked-runtime tests. They do not establish that a
+complete two-loop workflow has succeeded using real local models.
+
+#### Runtime and container architecture
+The following infrastructure tests have previously succeeded:
+- Rootless DIND startup and cleanup.
+- OpenCode and DIND integration on a per-run network.
+- OpenCode model discovery through the adapter.
+- Actual local Ollama inference through the adapter.
+- OpenCode writing a test artifact to the worklog mount.
+- Managed runtime execution through the Prosaic runtime.
+- Verification that the host can see the resulting worklog artifact.
+- Cleanup of managed containers and per-run resources.
+
+No host-published adapter port is required. OpenCode does not receive
+the host Docker socket.
+
+### Not yet implemented or demonstrated
+
+1. **Coder inner loop**
+   - The current runner implements the outer analyst/coder/reviewer
+     revision cycle.
+   - It does not yet implement the coder's bounded test-and-correction
+     loop.
+   - The coder must run tests, inspect results, diagnose failures and
+     correct them before handing work to the reviewer.
+   - The inner-loop limit must be separate from `--max-revisions`.
+
+2. **Reviewer evidence**
+   - The reviewer must assess the original analyst plan and acceptance
+     criteria, implementation and actual test evidence.
+   - Independent reviewer test execution and evidence verification have
+     not yet been demonstrated.
+
+3. **Differentiated bundled model defaults**
+   - Current bundled prompt settings have not yet been finalised as
+     distinct analyst, coder and reviewer model choices.
+   - Model selection must be based on the models actually available
+     through local Ollama.
+   - The reviewer should use a different model family or class from
+     the coder where practical.
+
+4. **Complete two-loop workflow**
+   - A complete analyst → coder inner loop → reviewer → coder revision
+     inner loop → reviewer approval run using real local models has not
+     yet been demonstrated.
+
+### Recommended implementation sequence on resumption
+
+1. Read the current published source archive and compare it with the
+   working checkout before changing code.
+2. Inspect the current runner, orchestration state machine, coder prompt,
+   analyst prompt, reviewer prompt, CLI and project settings.
+3. Design the coder inner loop to fit the existing artifact and state
+   contracts. Preserve the analyst plan and acceptance criteria.
+4. Add focused tests for multiple coder iterations, successful test
+   completion, repeated test failure, iteration-limit exhaustion,
+   persisted iteration evidence and reviewer handoff.
+5. Add a separately configurable coder iteration limit to the CLI and
+   persistent run record.
+6. Update reviewer instructions and tests so review covers the plan,
+   implementation and test evidence.
+7. Inspect locally available Ollama models and choose differentiated
+   bundled role defaults.
+8. Run the complete automated suite.
+9. Exercise the complete workflow using real local models and managed
+   runtime resources.
+10. Update this status document with demonstrated results, not intended
+    or assumed results.
+
+### Source archive and handover
+
+The published source archive is intended to be the convenient way to
+retrieve the complete source files without asking the user to paste
+individual files.
+
+Archive locations:
+- `https://stuartlangridge.github.io/prosaic/filelist.json`
+- `https://stuartlangridge.github.io/prosaic/filelist.txt`
+- Repository: `https://github.com/stuartlangridge/prosaic`
+
+The JSON archive uses the top-level `date_published` field as its
+publication timestamp. Do not expect a `date_generated` field.
+
+On resumption, retrieve the archive directly if possible and inspect
+`date_published` before relying on its contents. The user's machine was
+able to download the JSON archive on 2026-12-19, but the assistant's
+web retrieval was unsuccessful during this session. Do not claim to
+have inspected the latest archive unless it has actually been retrieved.
+
+If the published archive is unavailable to the assistant, do not
+silently substitute a stale raw GitHub file or assume a branch name.
+Establish which source revision is current before proposing changes.
+
+### Working conventions
+
+- Permanent checkout: `~/Scratch/prosaic`.
+- `/tmp` is reserved for disposable test artifacts, not application files.
+- Do not ask the user to paste files already available in the source
+  archive when direct retrieval is working.
+- Do not ask the user to repeat information already recorded here.
+- Make changes in small, testable increments and request test output
+  before proceeding to the next test.
+- Provide complete copy-and-pasteable commands.
+- Never use shell commands such as `exit`, `exit 1`, `exec` or `set -e`
+  that can terminate the user's interactive terminal.
+- Do not change unrelated files or test data.
+- Do not expose the host Docker socket to OpenCode.
+- Do not change host Docker daemon configuration without a compelling
+  demonstrated need.
+- Do not claim tests or acceptance criteria have passed unless they
+  have actually been demonstrated.
+
+<!-- /PROSAIC_IMPLEMENTATION_HANDOVER_2026-12-19 -->

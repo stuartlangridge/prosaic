@@ -672,3 +672,112 @@ in GPU VRAM. Local-only inference remains mandatory; no cloud fallback is
 permitted.
 
 <!-- END PROSAIC_TWO_LOOP_WORKFLOW_REQUIREMENTS -->
+
+
+<!-- PROSAIC_WORKFLOW_AND_ARCHITECTURE_RECONCILIATION_2026-12-19 -->
+## Workflow and architecture reconciliation — 2026-12-19
+
+This section consolidates the intended workflow and architectural
+constraints established during implementation.
+
+### Agent workflow
+
+A Prosaic run has two distinct feedback loops.
+
+1. **Analyst phase — once per run**
+   - Examine the project and the task.
+   - Produce a durable implementation plan.
+   - Define acceptance criteria and completion conditions.
+   - Identify risks, dependencies and a test strategy.
+   - Do not silently weaken the criteria later to make an implementation
+     appear successful.
+
+2. **Coder inner loop**
+   - Implement the plan.
+   - Create or update tests as appropriate.
+   - Run relevant tests and inspect their actual results.
+   - Diagnose failures and make corrections.
+   - Repeat until the completion criteria are satisfied or the configured
+     coder iteration limit is reached.
+   - Record each iteration, commands, results, failures and corrections
+     in the worklog.
+
+3. **Reviewer outer loop**
+   - Independently assess the analyst's plan and acceptance criteria,
+     implementation, tests and recorded evidence.
+   - Return actionable findings when revisions are required.
+   - Approve only when the evidence supports completion.
+   - A rejection returns control to the coder inner loop.
+
+The analyst phase is not repeated for ordinary reviewer revisions.
+The coder inner-loop limit and reviewer outer-loop revision limit are
+separate controls. Exhausting either limit must produce an explicit,
+persisted outcome rather than silently claiming success.
+
+The exact CLI name and configuration mechanism for the coder iteration
+limit must be finalised against the current implementation before coding.
+
+### Role-specific inference
+
+- All inference is local through Ollama. There is no cloud-model fallback.
+- Analyst, coder and reviewer prompts can specify their own model,
+  context length and temperature through YAML front matter.
+- Project defaults provide fallback values.
+- The analyst should use a capable large-context reasoning model.
+  Long execution times and CPU/system-RAM offload are acceptable.
+- The coder should use a capable, instruction-following coding model
+  suitable for repeated implementation and testing iterations.
+- The reviewer should use a meaningfully different model family or
+  class from the coder where practical, to provide an independent
+  assessment.
+- Bundled role defaults must be selected using models actually available
+  in the target local Ollama installation, not assumed availability.
+
+### Worklog and evidence
+
+The worklog is persistent project data, separate from source control.
+It records the analyst plan, acceptance criteria, coder iterations,
+test commands and results, reviewer findings, coder responses and
+final outcome.
+
+The reviewer must be able to inspect the plan and the evidence supporting
+completion. A successful command exit alone is not sufficient evidence
+that all acceptance criteria have been met.
+
+Project source remains separate from the worklog. Agent changes are made
+to the project source copy, not to the original source from which the
+project was populated.
+
+### Runtime and isolation constraints
+
+- Prosaic runs on the Ubuntu host and controls host Docker.
+- Only Prosaic receives access to the host Docker socket.
+- OpenCode must never receive the host Docker socket.
+- OpenCode runs in a container and sees the project source at `/src`
+  and the worklog at `/doc`.
+- The adapter is a Prosaic-managed container, isolated on a per-run
+  Docker network. It is not host-published and does not require a
+  globally allocated host port.
+- Rootless Docker-in-Docker runs on the same per-run network.
+  OpenCode accesses it through its TLS client connection.
+- DIND and OpenCode share the required `/src` and `/doc` paths.
+- Per-run containers, networks and volumes are cleaned up after a run.
+- Host Docker daemon configuration should remain at its normal defaults.
+- The host Ollama service is reached through the adapter; Prosaic controls
+  context length per request rather than changing host Ollama settings.
+- Host UID and GID are discovered dynamically by the launcher.
+- OpenCode must not receive the host home directory, SSH material,
+  browser profiles or unrelated host credentials.
+- Network access for the agent is permitted; inference remains local-only.
+
+### Reliability and concurrency
+
+- A new project should be usable immediately through `prosaic run`,
+  without arbitrary manual waiting.
+- Runtime readiness checks use bounded retries and actionable diagnostics.
+- Each run has its own network and runtime resources, so concurrent
+  projects do not depend on a shared adapter host port.
+- Long-running and overnight work is acceptable. Reliability and
+  completion quality take priority over throughput and GPU-only execution.
+
+<!-- /PROSAIC_WORKFLOW_AND_ARCHITECTURE_RECONCILIATION_2026-12-19 -->
