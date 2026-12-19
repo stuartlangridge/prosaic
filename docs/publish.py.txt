@@ -7,7 +7,7 @@ import sys
 
 def main():
     source = Path(sys.argv[1] if len(sys.argv) > 1 else ".").resolve()
-    destination = source / "dist"
+    destination = source / "docs"
 
     if not source.is_dir():
         sys.exit(f"Error: source directory does not exist: {source}")

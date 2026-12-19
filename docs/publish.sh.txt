@@ -1,5 +1,5 @@
 #!/bin/bash
-find . -path './dist' -prune \
+find . -path './docs' -prune \
     -o -path './.git' -prune \
     -o -type f ! -name '*.pyc' \
     -printf '%P\n' > filelist.txt
