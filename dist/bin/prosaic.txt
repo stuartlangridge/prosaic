@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+IMAGE="${PROSAIC_IMAGE:-prosaic:dev}"
+DOCKER_SOCKET="/var/run/docker.sock"
+
+if ! command -v docker >/dev/null 2>&1; then
+    echo "Error: Docker CLI is not installed or not in PATH." >&2
+    exit 1
+fi
+
+if ! docker image inspect "$IMAGE" >/dev/null 2>&1; then
+    echo "Error: Prosaic image '$IMAGE' is not built." >&2
+    echo "Build it from ~/Scratch/prosaic with: docker build -t prosaic:dev ." >&2
+    exit 1
+fi
+
+if [[ ! -S "$DOCKER_SOCKET" ]]; then
+    echo "Error: Docker socket not found at $DOCKER_SOCKET." >&2
+    exit 1
+fi
+
+HOST_UID="$(id -u)"
+HOST_GID="$(id -g)"
+DOCKER_SOCKET_GID="$(stat -c '%g' "$DOCKER_SOCKET")"
+
+WORKING_DIR="$(pwd -P)"
+MOUNT_DIR="$WORKING_DIR"
+
+# If we're inside a Prosaic project, mount its root rather than
+# only the current subdirectory.
+SEARCH_DIR="$WORKING_DIR"
+while [[ "$SEARCH_DIR" != "/" ]]; do
+    if [[ -f "$SEARCH_DIR/prosaic.json" ]]; then
+        MOUNT_DIR="$SEARCH_DIR"
+        break
+    fi
+    SEARCH_DIR="$(dirname "$SEARCH_DIR")"
+done
+
+TTY_ARGS=()
+if [[ -t 0 && -t 1 ]]; then
+    TTY_ARGS=(-it)
+else
+    TTY_ARGS=(-i)
+fi
+
+exec docker run --rm "${TTY_ARGS[@]}" \
+    --user "$HOST_UID:$HOST_GID" \
+    --group-add "$DOCKER_SOCKET_GID" \
+    -v "$MOUNT_DIR:$MOUNT_DIR" \
+    -v "$DOCKER_SOCKET:$DOCKER_SOCKET" \
+    -w "$WORKING_DIR" \
+    --add-host=host.docker.internal:host-gateway \
+    -e HOST_UID="$HOST_UID" \
+    -e HOST_GID="$HOST_GID" \
+    "$IMAGE" "$@"

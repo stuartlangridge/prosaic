@@ -1,0 +1,7 @@
+#!/bin/bash
+find . -path './dist' -prune \
+    -o -path './.git' -prune \
+    -o -type f ! -name '*.pyc' \
+    -printf '%P\n' > filelist.txt
+python publish.py
+
