@@ -12,6 +12,7 @@ from prosaic.orchestration import (
     start_role,
 )
 from prosaic.projects import load_settings
+from prosaic.prompt_files import load_prompt_file
 
 
 ROLE_ARTIFACTS = {
@@ -58,19 +59,14 @@ def parse_reviewer_verdict(review: str) -> str:
     return markers[0]
 
 
-def _load_role_prompt(project: Path, role: str) -> str:
+def _load_role_prompt(project: Path, role: str, defaults: dict) -> tuple[dict, str]:
     path = project / "prompts" / f"{role}.md"
     try:
-        prompt = path.read_text(encoding="utf-8")
-    except OSError as exc:
+        return load_prompt_file(path, defaults)
+    except (OSError, ValueError) as exc:
         raise WorkflowError(
-            f"Cannot read {role} prompt at {path}: {exc}"
+            f"Cannot load {role} prompt at {path}: {exc}"
         ) from exc
-
-    if not prompt.strip():
-        raise WorkflowError(f"The {role} prompt is empty: {path}")
-
-    return prompt
 
 
 def _build_prompt(role: str, template: str, task: str) -> str:
@@ -156,9 +152,16 @@ def run_workflow(
         )
 
     prompts = {
-        role: _load_role_prompt(project, role)
+        role: _load_role_prompt(project, role, defaults)
         for role in ("analyst", "coder", "reviewer")
     }
+
+    for role, (metadata, _body) in prompts.items():
+        role_model = metadata["model"]
+        if not isinstance(role_model, str) or not role_model.startswith("ollama/"):
+            raise WorkflowError(
+                f"The {role} prompt must select a local Ollama model"
+            )
 
     state = create_run(project, max_revisions=max_revisions)
     run_id = state["run_id"]
@@ -174,12 +177,18 @@ def run_workflow(
         runtime = runtime_factory(project, run_id, settings)
 
         # Start and verify every component before beginning the first role.
-        runtime.start(model)
+        analyst_model = prompts["analyst"][0]["model"]
+        runtime.start(analyst_model)
         runtime.start_dind()
         runtime.wait_for_dind()
-        runtime.start_opencode(model)
+        runtime.start_opencode(analyst_model)
         runtime.wait_for_opencode()
-        runtime.wait_for_opencode_model(model)
+
+        # Validate every role model before beginning any agent work.
+        for role in ("analyst", "coder", "reviewer"):
+            role_model = prompts[role][0]["model"]
+            runtime.verify_model(role_model)
+            runtime.wait_for_opencode_model(role_model)
 
         state = load_run(project, run_id)
 
@@ -204,12 +213,15 @@ def run_workflow(
                 else None
             )
 
-            prompt = _build_prompt(role, prompts[role], task)
+            metadata, template_body = prompts[role]
+            prompt = _build_prompt(role, template_body, task)
             result = runtime.execute_opencode(
                 role=role,
                 prompt=prompt,
-                model=model,
+                model=metadata["model"],
                 attempt_number=attempt_number,
+                context=metadata["context"],
+                temperature=metadata["temperature"],
             )
 
             if result.get("timed_out"):

@@ -479,3 +479,33 @@ Infrastructure tests do not demonstrate a complete workflow. These
 distinctions must be retained in future status updates.
 
 <!-- END PROSAIC_TWO_LOOP_IMPLEMENTATION_STATUS -->
+
+<!-- PROSAIC_ROLE_SETTINGS_INTEGRATION_UPDATE -->
+## Role-specific prompt settings integration — 2026-12-19
+
+Verified by automated tests:
+
+- YAML front matter is parsed for analyst, coder, and reviewer prompts.
+- Each role's model, context length, and temperature are passed through
+  the workflow runner into the managed OpenCode runtime.
+- YAML front matter is excluded from the prompt body sent to OpenCode.
+- All three configured role models are validated before agent execution.
+- A reviewer rejection returns control to the coder.
+- The coder's subsequent attempt retains its own model, context,
+  temperature, and prompt, while its attempt number increments.
+- The second reviewer cycle can approve the workflow.
+- Runtime cleanup is invoked after the workflow.
+
+Regression test: `tests/test_runner_role_settings.py`.
+Full test suite: 22 tests passed.
+
+This is a mocked-runtime integration test. It does not demonstrate a
+complete real-model workflow using the role-specific settings.
+
+Still outstanding:
+- Implement the coder's bounded inner test-and-correction loop.
+- Ensure the reviewer evaluates the analyst's plan, implementation,
+  test evidence, and completion criteria.
+- Select differentiated bundled defaults based on locally available models.
+- Demonstrate the complete two-loop workflow with real local models.
+<!-- /PROSAIC_ROLE_SETTINGS_INTEGRATION_UPDATE -->

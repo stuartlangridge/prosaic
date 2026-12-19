@@ -525,10 +525,13 @@ class Runtime:
         model: str,
         attempt_number: int,
         timeout: int | None = None,
+        context: int | None = None,
+        temperature: float | None = None,
     ) -> dict:
-        """Run one role prompt and persist its output without logging the prompt."""
+        """Run one role prompt with its own inference settings."""
 
         import time
+        from prosaic.opencode_config import build_opencode_environment
 
         if role not in ("analyst", "coder", "reviewer"):
             raise ValueError(f"Unknown Prosaic role: {role}")
@@ -536,16 +539,26 @@ class Runtime:
             raise ValueError("OpenCode prompt must not be empty")
         if not isinstance(model, str) or not model.startswith("ollama/"):
             raise ValueError("Prosaic only supports local Ollama models")
-        if not isinstance(attempt_number, int) or attempt_number < 1:
+        if isinstance(attempt_number, bool) or not isinstance(attempt_number, int) or attempt_number < 1:
             raise ValueError("attempt_number must be a positive integer")
 
         if timeout is None:
             timeout = int(self.execution_settings.get("timeout", 14400))
-        if timeout <= 0:
-            raise ValueError("Execution timeout must be positive")
+        if isinstance(timeout, bool) or not isinstance(timeout, int) or timeout <= 0:
+            raise ValueError("Execution timeout must be a positive integer")
+
+        adapter_url = f"http://{ADAPTER_ALIAS}:{ADAPTER_PORT}"
+        role_environment = build_opencode_environment(
+            adapter_url,
+            model,
+            context=context,
+            temperature=temperature,
+        )
+        config_environment = role_environment["OPENCODE_CONFIG_CONTENT"]
 
         command = [
             "docker", "exec",
+            "--env", f"OPENCODE_CONFIG_CONTENT={config_environment}",
             "--workdir", "/src",
             self.opencode_name,
             "opencode", "run",
