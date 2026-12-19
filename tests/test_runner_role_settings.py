@@ -14,6 +14,7 @@ class FakeRuntime:
         self.events = []
         self.executions = []
         self.reviewer_count = 0
+        self.coder_statuses = []
         self.cleaned = False
 
     def start(self, model):
@@ -49,6 +50,7 @@ class FakeRuntime:
             "attempt_number": attempt_number,
             "context": context,
             "temperature": temperature,
+            "iteration_number": kwargs.get("iteration_number"),
         })
 
         artifacts = {
@@ -70,11 +72,21 @@ class FakeRuntime:
                 f"Review {self.reviewer_count}\n\n"
                 f"PROSAIC_VERDICT: {verdict}\n"
             )
+        elif role == "coder":
+            status = (
+                self.coder_statuses.pop(0)
+                if self.coder_statuses
+                else "ready_for_review"
+            )
+            content = (
+                f"Coder artifact\n"
+                f"PROSAIC_CODER_STATUS: {status}\n"
+            )
         else:
-            content = f"{role} artifact\n"
+            content = f"{role} artifact\\n"
 
         artifact.write_text(content, encoding="utf-8")
-        timestamp = time.time_ns() + self.reviewer_count * 1_000_000
+        timestamp = time.time_ns() + len(self.executions) * 1_000_000
         os.utime(artifact, ns=(timestamp, timestamp))
 
         return {
@@ -134,6 +146,11 @@ class RunnerRoleSettingsTests(unittest.TestCase):
 
             def runtime_factory(project, run_id, settings):
                 runtime = FakeRuntime(project, run_id, settings)
+                runtime.coder_statuses = [
+                    "continue",
+                    "ready_for_review",
+                    "ready_for_review",
+                ]
                 runtimes.append(runtime)
                 return runtime
 
@@ -170,11 +187,36 @@ class RunnerRoleSettingsTests(unittest.TestCase):
 
             # Each invocation receives its own metadata and body.
             expected_roles = [
-                "analyst", "coder", "reviewer", "coder", "reviewer"
+                "analyst", "coder", "coder", "reviewer",
+                "coder", "reviewer",
             ]
             self.assertEqual(
                 [item["role"] for item in runtime.executions],
                 expected_roles,
+            )
+            self.assertEqual(
+                [
+                    item["iteration_number"]
+                    for item in runtime.executions
+                    if item["role"] == "coder"
+                ],
+                [1, 2, 1],
+            )
+
+            coder_attempts = [
+                attempt for attempt in state["attempts"]
+                if attempt["role"] == "coder"
+            ]
+            self.assertEqual(
+                [len(attempt["iterations"]) for attempt in coder_attempts],
+                [2, 1],
+            )
+            self.assertEqual(
+                [
+                    iteration["status"]
+                    for iteration in coder_attempts[0]["iterations"]
+                ],
+                ["continue", "ready_for_review"],
             )
 
             for item in runtime.executions:
@@ -191,11 +233,96 @@ class RunnerRoleSettingsTests(unittest.TestCase):
                 item for item in runtime.executions
                 if item["role"] == "coder"
             ]
-            self.assertEqual(len(coder_calls), 2)
+            self.assertEqual(len(coder_calls), 3)
             for field in ("role", "model", "prompt", "context", "temperature"):
                 self.assertEqual(coder_calls[0][field], coder_calls[1][field])
             self.assertEqual(coder_calls[0]["attempt_number"], 1)
-            self.assertEqual(coder_calls[1]["attempt_number"], 2)
+            self.assertEqual(coder_calls[1]["attempt_number"], 1)
+            self.assertEqual(coder_calls[2]["attempt_number"], 2)
+
+    def test_coder_iteration_limit_hands_off_to_reviewer(self):
+        with tempfile.TemporaryDirectory() as directory:
+            project = Path(directory)
+
+            (project / "prosaic.json").write_text(
+                json.dumps({"name": "role-settings-test", "format_version": 1}),
+                encoding="utf-8",
+            )
+            (project / "settings.json").write_text(
+                json.dumps({
+                    "defaults": {
+                        "model": "ollama/fallback",
+                        "context": 8192,
+                        "temperature": 0.2,
+                    }
+                }),
+                encoding="utf-8",
+            )
+
+            prompts = {
+                "analyst": (
+                    "ollama/large-analyst", 65536, 0.2, "ANALYST_BODY"
+                ),
+                "coder": (
+                    "ollama/small-coder", 16384, 0.1, "CODER_BODY"
+                ),
+                "reviewer": (
+                    "ollama/independent-reviewer", 32768, 0.3,
+                    "REVIEWER_BODY"
+                ),
+            }
+
+            prompt_dir = project / "prompts"
+            prompt_dir.mkdir()
+            for role, (model, context, temperature, body) in prompts.items():
+                (prompt_dir / f"{role}.md").write_text(
+                    f"---\nmodel: {model}\ncontext: {context}\n"
+                    f"temperature: {temperature}\n---\n{body}\n",
+                    encoding="utf-8",
+                )
+
+            runtimes = []
+
+            def runtime_factory(project, run_id, settings):
+                runtime = FakeRuntime(project, run_id, settings)
+                runtime.coder_statuses = [
+                    "continue",
+                    "continue",
+                ]
+                runtimes.append(runtime)
+                return runtime
+
+            state = run_workflow(
+                project,
+                "Test role-specific settings",
+                max_revisions=2,
+                runtime_factory=runtime_factory,
+                max_coder_iterations=2,
+            )
+
+            self.assertEqual(state["status"], "coder_iterations_exhausted")
+            coder_attempts = [
+                attempt for attempt in state["attempts"]
+                if attempt["role"] == "coder"
+            ]
+            self.assertGreaterEqual(len(coder_attempts), 1)
+            self.assertEqual(
+                [item["status"] for item in coder_attempts[0]["iterations"]],
+                ["continue", "iteration_limit_reached"],
+            )
+            self.assertEqual(
+                len(coder_attempts[0]["iterations"]),
+                2,
+            )
+            self.assertTrue(
+                any(
+                    attempt["role"] == "reviewer"
+                    for attempt in state["attempts"]
+                ),
+                "Coder iteration limit should hand work to the reviewer",
+            )
+            self.assertTrue(runtimes[0].cleaned)
+
 
 
 if __name__ == "__main__":
