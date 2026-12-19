@@ -781,3 +781,17 @@ project was populated.
   completion quality take priority over throughput and GPU-only execution.
 
 <!-- /PROSAIC_WORKFLOW_AND_ARCHITECTURE_RECONCILIATION_2026-12-19 -->
+
+
+<!-- PROSAIC_CODER_LOOP_CLI_REQUIREMENTS -->
+
+### Coder iteration limit CLI
+
+- `prosaic run` exposes `--max-coder-iterations N`.
+- The default is 3 iterations per coder attempt.
+- The configured value is passed through to workflow orchestration.
+- A run ending with `coder_iterations_exhausted` must not be reported as successful; the CLI returns exit code 2.
+- Reaching the coder iteration limit does not skip reviewer assessment. The reviewer still evaluates the available implementation and evidence.
+- Reviewer approval does not erase the fact that the coder iteration budget was exhausted.
+
+<!-- END PROSAIC_CODER_LOOP_CLI_REQUIREMENTS -->

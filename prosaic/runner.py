@@ -9,6 +9,7 @@ from prosaic.orchestration import (
     fail_role,
     fail_run,
     load_run,
+    record_coder_iteration,
     start_role,
 )
 from prosaic.projects import load_settings
@@ -108,7 +109,29 @@ def _build_prompt(role: str, template: str, task: str) -> str:
         f"{task.strip()}\n"
     )
 
-    if role == "reviewer":
+    if role == "coder":
+        prompt += """
+## Required coder iteration status
+
+Maintain `/doc/implementation-log.md`, preserving useful evidence from
+earlier iterations. Record the work performed in this iteration, commands
+run, actual test results, failures, diagnosis, corrections and unresolved
+issues.
+
+The final non-empty line of the file MUST be exactly one of:
+
+PROSAIC_CODER_STATUS: continue
+
+PROSAIC_CODER_STATUS: ready_for_review
+
+Use `continue` if more implementation or testing work is needed.
+Use `ready_for_review` only when the analyst's acceptance criteria have
+been addressed and the available evidence supports submission.
+
+There must be exactly one status marker in the file. Replace the previous
+iteration's marker when updating the log. Do not put text after the marker.
+"""
+    elif role == "reviewer":
         prompt += """
 ## Required machine-readable verdict
 
@@ -166,6 +189,7 @@ def run_workflow(
     task: str,
     max_revisions: int = 2,
     runtime_factory=None,
+    max_coder_iterations: int = 3,
 ) -> dict:
     """Execute a complete analyst/coder/reviewer workflow."""
 
@@ -195,7 +219,11 @@ def run_workflow(
                 f"The {role} prompt must select a local Ollama model"
             )
 
-    state = create_run(project, max_revisions=max_revisions)
+    state = create_run(
+        project,
+        max_revisions=max_revisions,
+        max_coder_iterations=max_coder_iterations,
+    )
     run_id = state["run_id"]
 
     if runtime_factory is None:
@@ -239,45 +267,108 @@ def run_workflow(
             )
 
             artifact = project / ROLE_ARTIFACTS[role]
-            previous_mtime = (
-                artifact.stat().st_mtime_ns
-                if artifact.is_file()
-                else None
-            )
-
             metadata, template_body = prompts[role]
             prompt = _build_prompt(role, template_body, task)
-            result = runtime.execute_opencode(
-                role=role,
-                prompt=prompt,
-                model=metadata["model"],
-                attempt_number=attempt_number,
-                context=metadata["context"],
-                temperature=metadata["temperature"],
-            )
 
-            if result.get("timed_out"):
-                raise WorkflowError(
-                    f"{role} execution timed out. "
-                    f"See {result.get('stderr_log', 'runtime logs')}."
+            if role == "coder":
+                maximum = state["max_coder_iterations"]
+
+                for iteration_number in range(1, maximum + 1):
+                    previous_mtime = (
+                        artifact.stat().st_mtime_ns
+                        if artifact.is_file()
+                        else None
+                    )
+
+                    result = runtime.execute_opencode(
+                        role=role,
+                        prompt=prompt,
+                        model=metadata["model"],
+                        attempt_number=attempt_number,
+                        context=metadata["context"],
+                        temperature=metadata["temperature"],
+                        iteration_number=iteration_number,
+                    )
+
+                    if result.get("timed_out"):
+                        raise WorkflowError(
+                            f"Coder iteration {iteration_number} timed out. "
+                            f"See {result.get('stderr_log', 'runtime logs')}."
+                        )
+
+                    if result.get("returncode") != 0:
+                        raise WorkflowError(
+                            f"Coder iteration {iteration_number} failed "
+                            f"with exit code {result.get('returncode')}. "
+                            f"See {result.get('stderr_log', 'runtime logs')}."
+                        )
+
+                    artifact_content = _require_updated_artifact(
+                        artifact,
+                        previous_mtime,
+                        f"coder iteration {iteration_number}",
+                    )
+                    coder_status = parse_coder_status(artifact_content)
+
+                    recorded_status = coder_status
+                    if (
+                        coder_status == "continue"
+                        and iteration_number == maximum
+                    ):
+                        recorded_status = "iteration_limit_reached"
+
+                    state = record_coder_iteration(
+                        project,
+                        run_id,
+                        status=recorded_status,
+                        summary=artifact_content.strip()[-2000:],
+                        stdout_log=result.get("stdout_log"),
+                        stderr_log=result.get("stderr_log"),
+                    )
+
+                    if recorded_status != "continue":
+                        break
+
+                verdict = None
+
+            else:
+                previous_mtime = (
+                    artifact.stat().st_mtime_ns
+                    if artifact.is_file()
+                    else None
                 )
 
-            if result.get("returncode") != 0:
-                raise WorkflowError(
-                    f"{role} execution failed with exit code "
-                    f"{result.get('returncode')}. "
-                    f"See {result.get('stderr_log', 'runtime logs')}."
+                result = runtime.execute_opencode(
+                    role=role,
+                    prompt=prompt,
+                    model=metadata["model"],
+                    attempt_number=attempt_number,
+                    context=metadata["context"],
+                    temperature=metadata["temperature"],
                 )
 
-            artifact_content = _require_updated_artifact(
-                artifact,
-                previous_mtime,
-                role,
-            )
+                if result.get("timed_out"):
+                    raise WorkflowError(
+                        f"{role} execution timed out. "
+                        f"See {result.get('stderr_log', 'runtime logs')}."
+                    )
 
-            verdict = None
-            if role == "reviewer":
-                verdict = parse_reviewer_verdict(artifact_content)
+                if result.get("returncode") != 0:
+                    raise WorkflowError(
+                        f"{role} execution failed with exit code "
+                        f"{result.get('returncode')}. "
+                        f"See {result.get('stderr_log', 'runtime logs')}."
+                    )
+
+                artifact_content = _require_updated_artifact(
+                    artifact,
+                    previous_mtime,
+                    role,
+                )
+
+                verdict = None
+                if role == "reviewer":
+                    verdict = parse_reviewer_verdict(artifact_content)
 
             state = complete_role(
                 project,
@@ -285,7 +376,11 @@ def run_workflow(
                 verdict=verdict,
             )
 
-        if state["status"] not in ("approved", "revisions_exhausted"):
+        if state["status"] not in (
+            "approved",
+            "revisions_exhausted",
+            "coder_iterations_exhausted",
+        ):
             raise WorkflowError(
                 f"Workflow stopped in unexpected state: {state['status']}"
             )

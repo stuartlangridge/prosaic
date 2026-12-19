@@ -39,6 +39,12 @@ def build_parser() -> argparse.ArgumentParser:
         default=2,
         help="Maximum coder revisions after the initial implementation (default: 2)",
     )
+    run.add_argument(
+        "--max-coder-iterations",
+        type=int,
+        default=3,
+        help="Maximum implementation iterations per coder attempt (default: 3)",
+    )
 
     runs = commands.add_parser("runs", help="Manage orchestration runs")
     run_commands = runs.add_subparsers(
@@ -116,11 +122,15 @@ def main() -> int:
                 project,
                 " ".join(args.task),
                 max_revisions=args.max_revisions,
+                max_coder_iterations=args.max_coder_iterations,
             )
             print_run(state)
             if state["status"] == "approved":
                 return 0
-            if state["status"] == "revisions_exhausted":
+            if state["status"] in (
+                "revisions_exhausted",
+                "coder_iterations_exhausted",
+            ):
                 return 2
             return 1
 

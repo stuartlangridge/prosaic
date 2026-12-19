@@ -679,3 +679,41 @@ Establish which source revision is current before proposing changes.
   have actually been demonstrated.
 
 <!-- /PROSAIC_IMPLEMENTATION_HANDOVER_2026-12-19 -->
+
+
+<!-- PROSAIC_CODER_LOOP_IMPLEMENTATION_2026-12-19 -->
+
+## Coder inner loop implementation update — 2026-12-19
+
+### Implemented
+
+- Coder attempts execute a bounded inner iteration loop.
+- Coder status markers are parsed and validated.
+- Each iteration is recorded in run state with its status, summary, and log references.
+- Runtime execution logs distinguish coder iterations.
+- `continue` on the final permitted iteration is recorded as `iteration_limit_reached`.
+- Iteration numbering restarts for a new coder attempt after reviewer feedback.
+- Reviewer assessment still occurs after the coder iteration limit is reached.
+- Reviewer approval preserves the terminal `coder_iterations_exhausted` status.
+- CLI supports `--max-coder-iterations`, defaulting to 3.
+- CLI returns exit code 2 for coder iteration exhaustion.
+
+### Verification completed
+
+- Coder iteration state tests passed.
+- Coder status parser tests passed.
+- Runtime iteration log tests passed.
+- Runner regression tests passed for repeated iterations and reviewer revision cycles.
+- Full-runner iteration-limit and reviewer-handoff test passed.
+- CLI default, argument forwarding, and exhausted exit-status tests passed.
+- Full test suite: **38 tests passed** (`python3 -m unittest discover -s tests -v`).
+
+### Not yet demonstrated
+
+- A real end-to-end workflow using live analyst, coder, and reviewer model executions, including multiple coder iterations and reviewer-driven re-entry.
+- Durable worklog quality and completeness across a real multi-iteration run.
+- Independent reviewer assessment using a different model family/class in a real run.
+
+Do not mark these outstanding items complete based solely on unit or fake-runtime tests.
+
+<!-- END PROSAIC_CODER_LOOP_IMPLEMENTATION_2026-12-19 -->
