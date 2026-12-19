@@ -414,3 +414,68 @@ Do not implement the complete CLI workflow until the runner's state transitions 
 ---
 
 **End of implementation status**
+<!-- PROSAIC_TWO_LOOP_IMPLEMENTATION_STATUS -->
+
+## Workflow architecture reconciliation (2026-12-19)
+
+This section clarifies the intended workflow and corrects any implication
+elsewhere in this status document that the complete two-loop workflow has
+already been implemented.
+
+### Intended workflow
+
+The workflow consists of:
+1. One strategic analyst phase producing a durable plan and acceptance
+   criteria.
+2. A bounded coder inner loop: implement, write/modify tests, run tests,
+   diagnose failures and iterate.
+3. A bounded reviewer outer loop: independently assess the work against the
+   analyst's plan and execution evidence, then approve or return actionable
+   findings to the coder.
+4. On requested revisions, the coder runs its inner loop again before
+   resubmitting to the reviewer.
+
+The inner-loop iteration cap and outer-loop revision cap are separate.
+Both loops and their evidence must be recorded in the worklog.
+
+### Current implementation status — verified as of this entry
+
+| Area | Status |
+|---|---|
+| CLI `prosaic run` command | Implemented; CLI help and dispatch tests passed. |
+| Persistent workflow state and attempts | Implemented and component-tested. |
+| Analyst → coder → reviewer outer revision cycle | Implemented and component-tested. |
+| Reviewer verdict parsing and validation | Implemented and component-tested. |
+| Runtime infrastructure startup and cleanup | Implemented and exercised in managed runtime tests. |
+| YAML front-matter parser | Implemented; 13 parser tests passed. |
+| Parsing the three bundled role prompts | Passed; all three produce a non-empty Markdown body and effective settings. |
+| Per-role model/context/temperature integration | Not yet integrated into the runner/runtime. |
+| Coder inner self-testing loop | Not implemented or demonstrated. |
+| Separate inner-loop iteration limit | Not implemented. |
+| Reviewer independent execution/evidence checks | Not yet demonstrated as a workflow capability. |
+| Deliberately differentiated bundled model defaults | Not yet selected or implemented; all three current bundled prompts use `ollama/qwen3-coder-next:latest`. |
+| Complete real-model two-loop workflow | Not yet demonstrated end to end. |
+
+### Next implementation sequence
+
+1. Complete per-role prompt metadata integration, including model, context and
+   temperature, and validate every configured local model before role execution.
+2. Implement the coder inner self-testing loop with its own limit, explicit
+   completion criteria and recorded test evidence.
+3. Integrate the inner loop with the existing reviewer outer revision cycle.
+4. Ensure reviewer assessment uses the analyst's original plan and actual
+   test evidence, and that review findings return to the coder.
+5. Select appropriate local defaults: large-context strategic analyst,
+   smaller practical coder, and a reviewer from a different model family.
+6. Add component tests for inner-loop repetition, inner-loop exhaustion,
+   outer-loop revision, reviewer approval, failure handling and evidence
+   recording.
+7. Demonstrate a complete real-model workflow before marking the two-loop
+   workflow complete.
+
+The existing outer-loop runner tests do not demonstrate the coder inner
+loop. Parser tests do not demonstrate per-role inference configuration.
+Infrastructure tests do not demonstrate a complete workflow. These
+distinctions must be retained in future status updates.
+
+<!-- END PROSAIC_TWO_LOOP_IMPLEMENTATION_STATUS -->

@@ -553,3 +553,122 @@ A successful manual runtime or component-level test does not by itself satisfy t
 ---
 
 **End of specification — Prosaic v0.8**
+<!-- PROSAIC_TWO_LOOP_WORKFLOW_REQUIREMENTS -->
+
+## Normative workflow clarification: two feedback loops
+
+The intended analyst/coder/reviewer workflow has two distinct feedback loops.
+They are separate responsibilities and must not be collapsed into a single
+coder/reviewer exchange.
+
+### 1. Analyst: strategic planning phase
+
+The analyst runs once at the beginning of a task. It examines the project and
+the user's requirements, develops an understanding of the relevant codebase,
+identifies risks and important behaviours, and produces a durable plan.
+
+The plan must specify:
+- The requirements and acceptance criteria to be satisfied.
+- The behaviours, edge cases and failure modes that need testing.
+- The proposed test strategy and relevant project areas.
+- What evidence will demonstrate that the requirements have been met.
+
+The analyst's plan is an authoritative reference for subsequent work. Later
+roles must not silently weaken or redefine its acceptance criteria.
+
+### 2. Coder inner loop: implementation and self-testing
+
+The coder is responsible for implementing the plan and iterating on its own
+work before requesting independent review.
+
+Its inner loop is:
+
+1. Inspect the analyst's plan and relevant project material.
+2. Write or modify the implementation and test suite.
+3. Run the tests and inspect their actual output.
+4. Diagnose failures and decide whether the implementation, tests, or both
+   need correction.
+5. Make corrections and run the tests again.
+6. Repeat until its completion criteria are satisfied or its configured
+   inner-loop limit is reached.
+
+The coder must not simply weaken or remove tests to make them pass. Changes
+must remain consistent with the analyst's requirements and acceptance
+criteria.
+
+The coder submits its work for review only after completing this inner loop,
+or after explicitly reporting that its inner-loop limit was reached.
+
+### 3. Reviewer outer loop: independent assessment and revision
+
+The reviewer provides a genuinely independent assessment. It must evaluate
+the analyst's original plan and acceptance criteria against the actual
+implementation, tests and available execution evidence.
+
+It must assess at least:
+- Whether the required behaviours and edge cases are covered.
+- Whether the tests meaningfully exercise the intended behaviours.
+- Whether the tests are robust and avoid false confidence.
+- Whether the implementation satisfies the requirements.
+- Whether test results and other evidence support the coder's claims.
+
+The reviewer must not rely solely on the coder's description that tests pass.
+It should inspect and, where appropriate, independently execute the tests.
+
+The reviewer produces an explicit verdict:
+- Approved: the work satisfies the analyst's criteria and review requirements.
+- Revisions required: actionable deficiencies remain.
+
+When revisions are required, the findings return to the coder. The coder
+addresses them and runs its inner loop again before submitting for another
+review. This outer loop repeats until approval or its configured revision
+limit is reached.
+
+The reviewer must assess the work against the original analyst plan, not
+merely against the coder's latest interpretation of the task.
+
+### 4. Independent limits and recorded outcomes
+
+The inner coder iteration limit and outer reviewer revision limit are
+independent configuration values. Reaching either limit must be recorded
+explicitly; exhausting one must not be reported as approval.
+
+The worklog must preserve enough information to reconstruct both loops,
+including:
+- The analyst's plan and acceptance criteria.
+- Coder iterations and their test commands/results.
+- The work submitted for each review.
+- Reviewer verdicts and actionable findings.
+- The coder's responses to review findings.
+- The final outcome and any iteration/revision limits reached.
+
+The workflow must distinguish approval, exhausted limits and execution
+failure. It must not claim approval merely because the coder's own tests pass.
+
+### 5. Role-specific local models
+
+The analyst, coder and reviewer are deliberately separate model roles, not
+three prompt variants for one mandatory shared model.
+
+Model selection, context length and temperature are configurable per role
+through that role's prompt-file YAML front matter, with project defaults
+providing fallbacks.
+
+The intended local-inference allocation is:
+
+- Analyst: prioritise strategic reasoning and large context capacity. It is
+  acceptable for this infrequent phase to use a large model that requires
+  system RAM and CPU offload and takes a long time.
+- Coder: prioritise practical coding ability, tool use and instruction
+  following, using a smaller and faster local model suitable for repeated
+  inner-loop iterations.
+- Reviewer: use a different model family/class from the coder wherever
+  practical, to provide a meaningful independent second opinion. It should
+  remain capable of evaluating code and tests while being efficient enough
+  for repeated outer-loop reviews.
+
+These are role-selection principles, not a requirement that every model fit
+in GPU VRAM. Local-only inference remains mandatory; no cloud fallback is
+permitted.
+
+<!-- END PROSAIC_TWO_LOOP_WORKFLOW_REQUIREMENTS -->
