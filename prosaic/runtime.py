@@ -489,6 +489,133 @@ class Runtime:
         return self.wait_for("OpenCode container and DIND connection",
                              self.check_opencode)
 
+    def check_opencode_model(self, model: str) -> dict:
+        """Check that OpenCode's catalogue contains the configured model."""
+
+        if not isinstance(model, str) or not model.startswith("ollama/"):
+            raise ValueError("Prosaic only supports local Ollama models")
+
+        output = self.docker(
+            "exec", self.opencode_name,
+            "opencode", "models",
+        )
+        available = {
+            line.strip()
+            for line in output.splitlines()
+            if line.strip()
+        }
+
+        if model not in available:
+            raise ReadinessError(
+                f"OpenCode model catalogue does not contain '{model}'"
+            )
+
+        return {"model": model}
+
+    def wait_for_opencode_model(self, model: str) -> dict:
+        return self.wait_for(
+            f"OpenCode model discovery ({model})",
+            lambda: self.check_opencode_model(model),
+        )
+
+    def execute_opencode(
+        self,
+        role: str,
+        prompt: str,
+        model: str,
+        attempt_number: int,
+        timeout: int | None = None,
+    ) -> dict:
+        """Run one role prompt and persist its output without logging the prompt."""
+
+        import time
+
+        if role not in ("analyst", "coder", "reviewer"):
+            raise ValueError(f"Unknown Prosaic role: {role}")
+        if not isinstance(prompt, str) or not prompt.strip():
+            raise ValueError("OpenCode prompt must not be empty")
+        if not isinstance(model, str) or not model.startswith("ollama/"):
+            raise ValueError("Prosaic only supports local Ollama models")
+        if not isinstance(attempt_number, int) or attempt_number < 1:
+            raise ValueError("attempt_number must be a positive integer")
+
+        if timeout is None:
+            timeout = int(self.execution_settings.get("timeout", 14400))
+        if timeout <= 0:
+            raise ValueError("Execution timeout must be positive")
+
+        command = [
+            "docker", "exec",
+            "--workdir", "/src",
+            self.opencode_name,
+            "opencode", "run",
+            "--model", model,
+            prompt,
+        ]
+
+        self.log(
+            f"Starting OpenCode role {role}, attempt {attempt_number} "
+            f"(timeout {timeout}s)"
+        )
+
+        started = time.monotonic()
+        timed_out = False
+
+        try:
+            result = subprocess.run(
+                command,
+                capture_output=True,
+                text=True,
+                timeout=timeout,
+                check=False,
+            )
+            returncode = result.returncode
+            stdout = result.stdout or ""
+            stderr = result.stderr or ""
+
+        except subprocess.TimeoutExpired as exc:
+            timed_out = True
+            returncode = None
+            stdout = exc.stdout or ""
+            stderr = exc.stderr or ""
+
+            if isinstance(stdout, bytes):
+                stdout = stdout.decode("utf-8", errors="replace")
+            if isinstance(stderr, bytes):
+                stderr = stderr.decode("utf-8", errors="replace")
+
+        duration = time.monotonic() - started
+
+        stdout_path = (
+            self.run_directory
+            / f"{role}-{attempt_number:02d}.stdout.log"
+        )
+        stderr_path = (
+            self.run_directory
+            / f"{role}-{attempt_number:02d}.stderr.log"
+        )
+
+        stdout_path.write_text(stdout, encoding="utf-8")
+        stderr_path.write_text(stderr, encoding="utf-8")
+
+        self.log(
+            f"OpenCode role {role}, attempt {attempt_number} finished: "
+            f"exit={returncode}, timed_out={timed_out}, "
+            f"duration={duration:.1f}s"
+        )
+
+        return {
+            "role": role,
+            "attempt_number": attempt_number,
+            "returncode": returncode,
+            "timed_out": timed_out,
+            "duration_seconds": duration,
+            "stdout": stdout,
+            "stderr": stderr,
+            "stdout_log": str(stdout_path),
+            "stderr_log": str(stderr_path),
+        }
+
     def _resource_labels(self, resource_type: str, name: str) -> dict:
         if resource_type == "container":
             output = self.docker(

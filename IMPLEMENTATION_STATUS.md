@@ -1,12 +1,18 @@
 # Prosaic — Implementation Status
 
-**Status date:** 2026-12-19
-**Specification:** v0.7
-**Overall status:** Runtime integration outstanding
+**Status date:** 2026-12-19  
+**Specification:** v0.8  
+**Overall status:** Runtime components implemented and tested; orchestration integration outstanding.
 
 This document records inspected implementation and demonstrated tests.
-It distinguishes implemented code from independently tested prototypes
-and from requirements that remain outstanding.
+
+It distinguishes:
+- Implemented code in the working tree.
+- Tests actually demonstrated.
+- Integration work still outstanding.
+- Requirements that have not yet been verified.
+
+A component-level test does not establish that the complete Prosaic workflow works.
 
 ## 1. Implemented application components
 
@@ -14,17 +20,17 @@ and from requirements that remain outstanding.
 
 File: `prosaic/projects.py`
 
-- Creates project directories: source, worklog, prompts, scaffolding.
+- Creates project directories: `source`, `worklog`, `prompts`, `scaffolding`.
 - Creates project metadata and default settings.
 - Installs analyst, coder and reviewer prompt templates.
 - Supports dynamic host UID/GID ownership through environment variables.
 - Provides project discovery and settings loading.
+- Provides prompt listing.
 
-Known discrepancy:
-- The default `ollama.adapter_url` is currently
-  `http://host.docker.internal:18473`.
-- The intended runtime URL is
-  `http://prosaic-adapter:18473` on the per-run private network.
+Known configuration detail:
+- The default `ollama.adapter_url` in project settings is currently `http://host.docker.internal:18473`.
+- The managed runtime uses the per-run private-network endpoint `http://prosaic-adapter:18473`.
+- The runtime endpoint, rather than the default host-oriented setting, is used when building OpenCode's execution configuration.
 
 ### OpenCode configuration — implemented
 
@@ -33,11 +39,11 @@ File: `prosaic/opencode_config.py`
 - Builds OpenCode configuration.
 - Requires an `ollama/` model identifier.
 - Configures the adapter as the OpenCode Ollama-compatible provider.
+- Configures the adapter `/v1` endpoint.
 - Grants `/doc/**` access.
 - Produces `OPENCODE_CONFIG_CONTENT`.
 
-Known limitation:
-- No integrated runtime caller currently invokes this configuration builder.
+The runtime manager now invokes this configuration builder when starting OpenCode.
 
 ### Project verification — implemented
 
@@ -54,7 +60,9 @@ Limitations:
 - Does not check whether the configured model exists.
 - Does not check adapter health.
 - Does not verify OpenCode model discovery.
-- Is not the runtime readiness system required by v0.7.
+- It remains a quick environment/project verification command, not the full runtime readiness system.
+
+The runtime manager performs the execution-specific readiness checks.
 
 ### CLI — implemented foundation
 
@@ -70,8 +78,7 @@ Commands:
 Not implemented:
 - `prosaic run`
 
-The existing run commands manage persistent state records. They do not
-launch agents or containers.
+The existing run commands manage persistent state records. They do not yet execute the complete autonomous workflow.
 
 ### Orchestration state machine — implemented
 
@@ -85,7 +92,8 @@ File: `prosaic/orchestration.py`
 - Atomic state-file replacement.
 
 Limitation:
-- State transitions are not yet connected to actual OpenCode executions.
+- State transitions are not yet connected to actual OpenCode role executions.
+- Reviewer verdicts are not yet automatically obtained and processed as part of a complete run.
 
 ## 2. Container components
 
@@ -111,13 +119,17 @@ File: `runtime/opencode/Dockerfile`
 
 ### Adapter container
 
-File: `adapter/Dockerfile`
+Files: `adapter/Dockerfile`, `adapter/adapter.py`
 
 - Python 3.14 Alpine.
-- Adapter implementation.
+- OpenAI-compatible adapter implementation.
 - Internal listening port 18473.
 - Docker health check.
 - Defaults to host Ollama at `host.docker.internal:11434`.
+- Supports per-request context configuration.
+- Used as a private per-run service.
+
+The adapter is started by the runtime manager. It is not a separately managed host process.
 
 ### Launcher
 
@@ -128,12 +140,85 @@ File: `bin/prosaic`
 - Mounts the project directory.
 - Mounts the host Docker socket into Prosaic.
 - Does not directly mount the host Docker socket into OpenCode.
+- Supplies host-gateway routing for access to host Ollama.
 
-## 3. Demonstrated tests
+## 3. Runtime manager
+
+File: `prosaic/runtime.py`
+
+**Status: Implemented in the local working tree; component and integration tests passed.**
+
+The runtime manager provides:
+
+### Per-run network and adapter
+
+- Unique per-run Docker network.
+- Run-specific container names and resource labels.
+- Adapter container creation.
+- Private network alias `prosaic-adapter`.
+- Internal adapter port 18473.
+- No host-published adapter port.
+- Adapter health checking.
+- Host Ollama connectivity checking.
+- Configured local model verification, including model tags and model details.
+
+### Rootless DIND
+
+- Run-specific rootless DIND container.
+- Run-specific certificate and data volumes.
+- TLS/API readiness checking.
+- Docker Engine information retrieval over TLS.
+- Shared `/src` and `/doc` paths.
+- DIND network alias `docker`.
+- Required rootless runtime directory configuration.
+
+The tested configuration uses the `docker:dind-rootless` image and does not use privileged mode or the host Docker socket.
+
+### OpenCode
+
+- OpenCode container creation.
+- Private adapter configuration.
+- DIND TLS client configuration.
+- Read-only client certificate mount.
+- Project source and worklog mounts.
+- OpenCode startup checking.
+- OpenCode version checking.
+- DIND connectivity checking from inside OpenCode.
+- OpenCode model-catalogue discovery.
+- Managed role-prompt execution through `execute_opencode()`.
+
+### Execution and diagnostics
+
+`execute_opencode()`:
+
+- Accepts a supported role, prompt, model and attempt number.
+- Enforces local Ollama model identifiers.
+- Runs `opencode run` in the managed OpenCode container.
+- Applies an execution timeout.
+- Captures standard output and standard error.
+- Persists role-specific output logs under the run worklog.
+- Returns execution status and log information to the caller.
+
+This is a runtime execution primitive. It does not yet perform orchestration state transitions or reviewer handoffs.
+
+### Cleanup
+
+The runtime manager provides run-specific cleanup of:
+
+- OpenCode container.
+- DIND container.
+- Adapter container.
+- DIND certificate volume.
+- DIND data volume.
+- Private Docker network.
+
+Cleanup checks resource ownership labels and run identity before removing resources.
+
+## 4. Demonstrated tests
 
 ### Adapter and OpenCode integration — passed
 
-On 2026-12-19, a fresh test run demonstrated:
+A fresh test run demonstrated:
 
 - Creation of a new private Docker network.
 - Creation and successful health check of a new adapter container.
@@ -145,40 +230,91 @@ On 2026-12-19, a fresh test run demonstrated:
 - OpenCode exit code 0.
 - No host-published adapter port.
 
-The test used existing built image tags, but newly created containers and a
-new isolated network.
+The test used existing built image tags, but newly created containers and a new isolated network.
 
-The test resources and temporary workspace were subsequently removed.
-Cleanup was verified.
+The test resources and temporary workspace were subsequently removed. Cleanup was verified.
 
-This was a manually orchestrated integration test, not a complete
-`prosaic run`.
+This was a manually orchestrated integration test, not a complete `prosaic run`.
 
 ### Earlier model-discovery intermittency — unresolved root cause
 
-A historical failure produced `ModelUnavailableError` during model
-discovery. Adapter logs showed an upstream connection reset while
-requesting Ollama's `/api/tags`.
+A historical failure produced `ModelUnavailableError` during model discovery. Adapter logs showed an upstream connection reset while requesting Ollama's `/api/tags`.
 
-Later attempts succeeded, and the failure has not been reproduced in the
-final intended-architecture test.
+Later attempts succeeded, and the failure was not reproduced in the subsequent intended-architecture tests.
 
-The precise cause has not been established. Bounded readiness checks and
-useful diagnostics remain required.
+The precise cause has not been established. Bounded readiness checks and useful diagnostics remain required.
 
-### Rootless DIND — prototype tested
+### Rootless DIND — passed
 
-Rootless Docker-in-Docker was tested separately.
+Rootless Docker-in-Docker was tested with the intended configuration.
 
-Intended arrangement:
-- Per-run DIND container.
-- OpenCode connects over TLS using `DOCKER_HOST=tcp://docker:2376`.
-- DIND and OpenCode share `/src` and `/doc`.
-- OpenCode receives client certificates, not the host Docker socket.
+Demonstrated:
+- Rootless DIND container startup.
+- TLS certificate generation.
+- Successful inner Docker daemon startup.
+- Successful Docker API access over TLS.
+- Docker Engine version retrieval.
+- Successful cleanup of containers, volumes and network.
 
-Full integration with the runtime manager remains outstanding.
+Two configuration corrections were required during testing:
+- TLS SAN configuration uses the correctly capitalised `DNS:docker` value.
+- `/run/user` requires a writable tmpfs configured for the rootless DIND user's UID/GID.
 
-## 4. Intended architecture — preserve these decisions
+The resulting configuration passed the readiness test.
+
+### OpenCode and DIND integration — passed
+
+Demonstrated:
+- OpenCode v2.6.4 startup.
+- DIND API access from inside OpenCode.
+- Successful Docker Engine version retrieval from OpenCode.
+- Host Docker socket absent from OpenCode.
+- DIND client certificate volume mounted read-only.
+- Successful cleanup.
+
+### Model discovery and actual inference — passed
+
+A fresh test run demonstrated:
+
+- OpenCode's model catalogue exposed the configured local Ollama model.
+- Actual inference completed using that model.
+- OpenCode used its Write tool to create a worklog file.
+- The exact expected file contents were verified on the host.
+- OpenCode exited successfully.
+- Test resources were removed.
+
+This establishes actual model inference through the adapter, not merely successful API connectivity.
+
+### Managed runtime execution — passed
+
+A fresh test exercised the runtime manager's managed methods together.
+
+Demonstrated:
+
+1. Per-run private network creation.
+2. Adapter startup and health readiness.
+3. Ollama connectivity and model verification.
+4. Rootless DIND startup and TLS readiness.
+5. OpenCode startup.
+6. OpenCode model discovery through the runtime manager.
+7. Role execution through `execute_opencode()`.
+8. Actual local-model inference.
+9. Successful Write-tool creation of a worklog file.
+10. Host-side verification of the expected marker contents.
+11. Execution output and log creation.
+12. Successful managed cleanup.
+
+The test reported:
+
+`MANAGED_EXECUTION_TEST_SUCCESS`
+
+`MANAGED_EXECUTION_TEST_CLEANUP_COMPLETED`
+
+This is the latest demonstrated runtime integration test.
+
+It does not demonstrate that the orchestration state machine, role handoffs, or `prosaic run` CLI are integrated.
+
+## 5. Intended architecture — preserve these decisions
 
 - Host Ubuntu and host Ollama.
 - Local-only inference; no cloud model fallback.
@@ -199,36 +335,45 @@ Full integration with the runtime manager remains outstanding.
 - No OpenCode installation on the host.
 - No arbitrary waiting for model discovery; use bounded readiness checks.
 - Slow or overnight execution is acceptable where it improves reliability.
+- Run-specific containers, volumes and networks must be independently managed and cleaned up.
+- Do not weaken isolation by passing host Docker access to the agent.
 
-## 5. Outstanding implementation
+## 6. Outstanding implementation
 
-1. Runtime manager and per-run Docker resource lifecycle.
-2. Per-run private network creation and teardown.
-3. Adapter container creation, health checks and diagnostics.
-4. Host Ollama connectivity and configured-model verification.
-5. Rootless DIND lifecycle and TLS certificate management.
-6. OpenCode container creation and execution.
-7. Role prompt loading and execution.
-8. Integration with the existing orchestration state machine.
-9. `prosaic run` CLI command.
-10. Bounded readiness retries and layer-specific diagnostics.
-11. Lifecycle progress, verbose and debug logging.
-12. Persisted per-run logs in the worklog.
-13. Interruption handling and reliable cleanup.
-14. Repeated-run and concurrent-run acceptance testing.
-15. Fresh-project model discovery acceptance testing.
+1. Connect the runtime manager to the orchestration state machine.
+2. Implement role prompt loading and prompt assembly.
+3. Execute analyst, coder and reviewer roles using the managed runtime.
+4. Persist role attempt start, completion and failure transitions around actual executions.
+5. Define a reliable machine-readable reviewer verdict format.
+6. Parse reviewer approval and revisions-required outcomes.
+7. Implement coder revision handoffs driven by reviewer findings.
+8. Handle technical execution failures separately from review-requested revisions.
+9. Implement `prosaic run` as the complete user-facing execution command.
+10. Add lifecycle progress and useful CLI reporting.
+11. Handle interruption and failure recovery safely.
+12. Verify run-state consistency and protection against concurrent state updates.
+13. Test a complete fresh-project workflow.
+14. Test repeated fresh-project execution.
+15. Test concurrent independent runs.
+16. Verify Docker Compose operation through the inner Docker daemon.
+17. Evaluate OpenCode non-root execution and file ownership behaviour.
+18. Integrate dashboard functionality with persistent run history.
 
-## 6. Recommended implementation order
+## 7. Recommended implementation order
 
-1. Inspect remaining adapter and DIND implementation details as needed.
-2. Implement the per-run runtime manager.
-3. Integrate adapter and model readiness checks.
-4. Integrate DIND and OpenCode execution.
-5. Connect role execution to the existing state machine.
+1. Inspect the existing prompt templates and orchestration state machine.
+2. Define the exact role prompt inputs and expected output artifacts.
+3. Implement a runner that connects `Runtime.execute_opencode()` to the orchestration state transitions.
+4. Implement reliable reviewer verdict handling.
+5. Implement coder/reviewer revision cycles.
 6. Add `prosaic run` and lifecycle reporting.
-7. Run acceptance tests, including concurrency and cleanup.
+7. Add interruption handling and reliable cleanup around the complete workflow.
+8. Test the complete workflow using a fresh project.
+9. Test repeated runs and concurrent independent runs.
+10. Verify Docker Compose compatibility and other remaining acceptance criteria.
+11. Integrate dashboard functionality.
 
-## 7. Important working rules
+## 8. Important working rules
 
 - Do not expose the host Docker socket to OpenCode.
 - Do not change host Docker daemon configuration without necessity.
@@ -239,9 +384,33 @@ Full integration with the runtime manager remains outstanding.
 - Preserve existing unrelated Docker resources during tests.
 - Use `/tmp` only for temporary test artifacts.
 - Keep the actual project under `~/Scratch/prosaic`.
+- Do not ask the user to repeat source code already supplied.
+- Do not overwrite newer local implementation with an older published archive.
+- Test one meaningful change at a time.
+- Preserve diagnostic evidence and distinguish confirmed defects from untested behaviour.
 
+## 9. Immediate next task
 
-# Completed work
+**Implement the orchestration runner.**
 
-- [x] Updated the OpenCode runtime image from 2.0.0 to 2.6.4.
-- [x] Rebuilt `prosaic-opencode:dev` and verified its version with `opencode --version`.
+The runtime manager can now start the isolated execution environment, discover the configured model, and execute a role prompt. The orchestration state machine can already represent the analyst → coder → reviewer sequence and revision outcomes.
+
+The next task is to connect these existing components without duplicating their responsibilities.
+
+The runner must:
+- Create or load the run state.
+- Start the managed runtime.
+- Load the correct role prompt.
+- Execute the role.
+- Record the attempt outcome.
+- Advance the state machine.
+- Obtain and interpret the reviewer verdict.
+- Perform coder revision cycles within the configured limit.
+- Clean up run-specific runtime resources.
+- Preserve the worklog and diagnostic output.
+
+Do not implement the complete CLI workflow until the runner's state transitions and role handoffs have been tested independently.
+
+---
+
+**End of implementation status**
