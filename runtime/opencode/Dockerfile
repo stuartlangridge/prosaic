@@ -1,4 +1,4 @@
-FROM ghcr.io/anomalyco/opencode:2.0.0
+FROM ghcr.io/anomalyco/opencode:2.6.4
 
 USER root
 

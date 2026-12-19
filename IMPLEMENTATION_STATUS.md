@@ -102,10 +102,12 @@ File: `Dockerfile`
 
 File: `runtime/opencode/Dockerfile`
 
-- Based on `ghcr.io/anomalyco/opencode:2.0.0`.
+- Based on `ghcr.io/anomalyco/opencode:2.6.4`.
 - Includes Docker CLI.
 - Uses `/src` as working directory.
 - Currently runs as root inside the container.
+- Image rebuilt successfully.
+- Verified with `opencode --version`, reporting `opencode v2.6.4`.
 
 ### Adapter container
 
@@ -237,3 +239,9 @@ Full integration with the runtime manager remains outstanding.
 - Preserve existing unrelated Docker resources during tests.
 - Use `/tmp` only for temporary test artifacts.
 - Keep the actual project under `~/Scratch/prosaic`.
+
+
+# Completed work
+
+- [x] Updated the OpenCode runtime image from 2.0.0 to 2.6.4.
+- [x] Rebuilt `prosaic-opencode:dev` and verified its version with `opencode --version`.
