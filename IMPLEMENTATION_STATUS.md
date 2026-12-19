@@ -747,3 +747,37 @@ The exact configuration key/override mechanism must be confirmed against
 the current source before publishing copy-and-paste development commands.
 
 <!-- END PROSAIC_HOST_CHECKOUT_DEVELOPMENT_STATUS -->
+
+
+<!-- PROSAIC_PRIMARY_TESTING_PURPOSE_CORRECTION -->
+
+## Primary purpose clarification — 2026-12-19
+
+Prosaic's primary purpose is to retrofit automated test suites onto
+existing software projects, especially projects with little or no existing
+automated testing.
+
+The default workflow should therefore:
+- Inspect and understand the existing application.
+- Identify its intended and observable behaviour.
+- Develop a test strategy and acceptance criteria.
+- Create a useful automated test suite.
+- Execute the tests and assess what they reveal about the existing code.
+- Have an independent reviewer assess test quality, coverage, and evidence.
+- Record defects and risks found without silently changing application
+  behaviour to make tests pass.
+
+The primary deliverable is the test suite and its supporting evidence and
+documentation. Application feature development and arbitrary refactoring
+are secondary use cases, not the default workflow.
+
+The earlier `prosaic-live-workflow-test` CSV exercise was not a valid test
+of Prosaic's primary purpose: it supplied an existing test suite and asked
+the agent to implement functionality. It must not be counted as successful
+end-to-end validation of the intended workflow.
+
+The replacement live test uses an existing application with no test suite.
+The agent is instructed to add tests only. Application source modifications
+are outside the acceptance criteria.
+
+<!-- END PROSAIC_PRIMARY_TESTING_PURPOSE_CORRECTION -->

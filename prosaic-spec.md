@@ -1,8 +1,12 @@
-# Prosaic — Project Specification
+# Prosaic
 
-**Version:** 0.8  
-**Status:** Runtime component implementation and integration tests passed; full autonomous orchestration remains outstanding.  
-**Platform:** Ubuntu Linux host initially. Future macOS support remains an architectural goal.
+**Have a local AI write tests for or otherwise inspect an existing project safely.**
+
+Prosaic is a local-first AI agent orchestrator designed primarily to retrofit automated test suites onto existing software projects, particularly projects that were developed with little or no automated testing.
+
+It gives a locally hosted AI coding agent an isolated environment in which it can inspect a project, understand its behavior, write tests, execute them, and document its work, while keeping the AI agent away from other files on the host computer so that it can be allowed to make changes without individual approval.
+
+Prosaic can also be used for other software development and code inspection tasks. Its default workflow, however, is focused on understanding an existing project and building a useful test suite for it.
 
 ## 1. Purpose
 
@@ -824,3 +828,4 @@ name must be diagnosed as an execution-context/configuration mismatch,
 not as proof that Ollama is unavailable.
 
 <!-- END PROSAIC_HOST_CHECKOUT_DEVELOPMENT_MODE -->
+
