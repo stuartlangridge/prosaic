@@ -1,7 +1,7 @@
 # Prosaic — Project Specification
 
-**Version:** 0.5  
-**Status:** CLI foundation and host-service verification implemented; autonomous run orchestration next  
+**Version:** 0.7
+**Status:** CLI foundation, run-state tracking, and runtime component prototypes implemented; integrated autonomous execution remains outstanding
 **Platform:** Ubuntu host initially, with future macOS support as an architectural goal
 
 ## 1. Purpose
@@ -34,7 +34,7 @@ The physical host provides:
 - Docker Engine.
 - Ollama and locally installed models.
 - The Prosaic installation and project directories.
-- The host-side Ollama adapter, listening on port 18473.
+- Host Ollama, reachable by each Prosaic-managed per-run adapter container.
 
 Prosaic's trusted container receives access to the host Docker socket. The OpenCode environment must never receive that socket or an equivalent host Docker control interface.
 
@@ -103,7 +103,9 @@ myproj/
 ├── source/
 ├── worklog/
 ├── prompts/
-│   └── analyst.md
+│   ├── analyst.md
+│   ├── coder.md
+│   └── reviewer.md
 └── scaffolding/
 ```
 
@@ -152,7 +154,7 @@ It supports:
 - Per-request context length through `X-Prosaic-Num-Ctx`.
 - Translation of supported generation parameters.
 
-The adapter listens on port 18473. The OpenCode environment accesses it through host routing.
+Each execution run has its own adapter container, listening on internal port 18473 on that run's private Docker network. OpenCode reaches it through the private network alias `prosaic-adapter`; the adapter port is not published on the host. The adapter reaches host Ollama through the host gateway.
 
 All model requests must use this local adapter. Cloud inference fallback is prohibited.
 
@@ -166,8 +168,12 @@ The current CLI commands are:
 - `prosaic new <name>`
 - `prosaic list`
 - `prosaic verify`
+- `prosaic runs create [--max-revisions N]`
+- `prosaic runs show <run-id>`
 
-The next command to implement is:
+`prosaic runs create` creates a persistent orchestration state record under `worklog/runs/`; it does not start containers or execute agents. `prosaic runs show` displays that record. The orchestration module also contains role-transition functions, but those functions are not yet connected to OpenCode.
+
+The next execution command to implement is:
 
 - `prosaic run <prompt>`
 
@@ -241,32 +247,56 @@ The dashboard should expose useful run information, including status, selected m
 
 These features must not compromise filesystem isolation or expose host Docker control to the agent.
 
-## 10. Verified implementation
+## 10. Implementation status and verified tests
 
-The following tests have passed.
+This section distinguishes implemented code from component-level tests and from
+end-to-end Prosaic functionality. A successful manual component test does not
+mean the complete `prosaic run` workflow is integrated.
 
 ### CLI and project management
 
+Implemented, with previous tests confirming:
+
 - Python package imports correctly from the Prosaic image.
-- `prosaic new` creates the expected project structure.
+- `prosaic new` creates the expected project structure and default role prompts.
 - `prosaic list` discovers and lists prompts.
 - Generated files and directories are owned by the invoking host user.
-- The host launcher invokes the image successfully.
+- The host launcher invokes the image successfully and supplies host UID/GID
+  dynamically.
 - Project creation and discovery work through the launcher.
+- `prosaic verify` checks project metadata, project directories, project settings,
+  Docker daemon access, and Ollama connectivity.
+
+The CLI currently exposes `runs create` and `runs show`. The former creates a
+persistent run-state record; the latter displays it. Neither command launches
+agents or containers.
+
+### Orchestration state machine
+
+Implemented in `prosaic/orchestration.py`:
+
+- Persistent run records with schema versioning.
+- Analyst, coder, and reviewer role sequencing.
+- Coder revision limits.
+- Reviewer approval and revisions-required outcomes.
+- Failed-run recording and retry-state handling.
+- Atomic replacement when saving state files.
+
+The CLI does not yet expose the individual role-transition operations, and the
+state machine is not connected to actual OpenCode executions. Its presence is
+not evidence that autonomous role handoffs are operational.
 
 ### Host services
 
-- Docker socket access works using a dynamically supplied supplementary socket GID.
-- Ollama connectivity works from the Prosaic container.
-- The current host has 13 locally available models.
-- Full `prosaic verify` passes all five checks:
-  - Project metadata.
-  - Project directories.
-  - Project settings.
-  - Docker daemon access.
-  - Ollama connectivity.
+Previous tests established:
 
-### OpenCode and isolated Docker
+- Docker socket access through a dynamically supplied supplementary socket GID.
+- Ollama connectivity from the Prosaic container.
+- Full `prosaic verify` passing all five checks.
+
+The host Docker daemon configuration is not changed by the intended architecture.
+
+### OpenCode and rootless Docker-in-Docker
 
 Previous Phase 0 tests established:
 
@@ -275,43 +305,199 @@ Previous Phase 0 tests established:
 - Inner Docker TLS connectivity works.
 - OpenCode can use its independent Docker daemon.
 - `/src` and `/doc` mounts work.
-- Host home, SSH directory, and host Docker socket are absent from a nested application container.
-- OpenCode can use native tools to read and write source files.
-- An autonomous coding task successfully implemented a feature, built a test image, ran nine passing tests, and wrote its work log to `/doc`.
+- Host home, SSH directory, and host Docker socket are absent from a nested
+  application container.
+- An autonomous coding task implemented a feature, built a test image, ran
+  nine passing tests, and wrote its work log to `/doc`.
 
-These are prototype validations, not proof that the complete Prosaic application has been integrated.
+These validate prototype components, not Prosaic-managed lifecycle integration.
+
+### Per-run adapter isolation and model access
+
+A later manual test using the intended per-run adapter architecture established:
+
+- A fresh private Docker network was created for the test.
+- A fresh adapter container joined that network and became healthy.
+- The adapter had no host-published API port.
+- The adapter reached host Ollama through the host gateway.
+- Ollama model tags and model details were retrieved through the adapter.
+- OpenCode connected to the adapter using the private network endpoint.
+- OpenCode completed a file-writing task, and the resulting file was verified
+  in the host-mounted worklog directory.
+- The test's adapter, OpenCode container, network, and temporary workspace were
+  subsequently cleaned up successfully.
+
+This was a manual component integration test. It did not invoke a complete
+`prosaic run`, nor did it exercise Prosaic-managed rootless DIND lifecycle
+management in that same test.
+
+An earlier model-discovery failure was observed when the adapter's upstream
+request to Ollama ended in a connection reset while OpenCode was requesting
+model tags. Later manual attempts succeeded, but the original cause was not
+established. The later successes do not prove that fresh-project model
+discovery is reliably race-free.
+
+OpenCode's own model-catalogue discovery must also be explicitly checked; a
+successful model lookup through the adapter alone does not prove that OpenCode
+has discovered the model before execution.
 
 ## 11. Outstanding work
 
-1. Implement `prosaic run`.
-2. Integrate the Ollama adapter into the Prosaic runtime.
-3. Implement OpenCode and rootless DIND lifecycle management.
-4. Implement centrally managed OpenCode configuration and `/doc` permissions.
-5. Validate Docker Compose compatibility.
-6. Evaluate OpenCode's non-root execution and file ownership behavior.
-7. Harden cleanup, error handling, and interrupted-run recovery.
-8. Validate TLS certificate lifecycle and storage.
-9. Perform repeated and long-duration autonomous-run tests.
-10. Decide whether to retain the upstream Alpine-based OpenCode image or derive a custom Ubuntu 24.04-based image. The currently tested upstream image is Alpine 3.24.1, so an Ubuntu requirement has not yet been met.
-11. Integrate dashboard and run history functionality.
-12. Validate the architecture for future macOS support.
+1. Implement the Prosaic runtime manager to create and manage a private network
+   and per-run adapter, OpenCode, and rootless DIND containers.
+2. Integrate adapter health, upstream Ollama connectivity, model existence,
+   and OpenCode model discovery into bounded, configurable readiness checks.
+3. Investigate and repeatedly test the previously observed intermittent model
+   discovery failure. Fresh projects must work without arbitrary user delays.
+4. Connect the existing analyst/coder/reviewer state machine to real OpenCode
+   executions, including prompt loading, handoffs, review verdicts, and
+   revision cycles.
+5. Implement `prosaic run <prompt>` as the user-facing execution command.
+6. Implement reliable lifecycle reporting, persistent per-run logs, cleanup,
+   and recovery from interrupted or failed runs.
+7. Validate TLS certificate creation, access, persistence, and cleanup for
+   rootless DIND.
+8. Validate Docker Compose compatibility through the inner Docker daemon.
+9. Evaluate OpenCode's non-root execution and file ownership behavior.
+10. Perform repeated, concurrent, and long-duration autonomous-run tests.
+11. Integrate dashboard functionality with persistent run history.
+12. Evaluate portability and the architecture required for future macOS support.
 
-## 12. Acceptance criteria for the next milestone
+The tested upstream OpenCode image is Alpine-based. Whether a different base
+image is required remains a design decision; an Ubuntu-based OpenCode image
+has not been established as an acceptance requirement.
 
-The `run` milestone is not complete until a real Prosaic invocation can:
+## 12. Acceptance criteria for the `run` milestone
 
-- Resolve a project and prompt.
-- Start the isolated OpenCode and rootless DIND environment.
-- Connect to the local Ollama adapter.
-- Execute an autonomous coding task.
-- Build and run an application/test container using the inner Docker daemon.
-- Write changes under `/src`.
-- Write an accurate work log under `/doc`.
-- Keep host home, credentials, and host Docker control inaccessible to the agent.
-- Clean up correctly after completion or failure.
+The milestone is not complete until a real Prosaic invocation can:
 
-A successful manual Phase 0 test does not by itself satisfy these acceptance criteria.
+- Resolve and validate a project and requested prompt.
+- Create and track a persistent run record.
+- Create an isolated per-run Docker network.
+- Start a per-run adapter without publishing its API port on the host.
+- Verify adapter health, host Ollama connectivity, configured model
+  availability, and OpenCode model discovery with bounded retries.
+- Start OpenCode and rootless DIND with the required private networking and
+  TLS configuration.
+- Keep the host Docker socket, host home, credentials, and unrelated host
+  files inaccessible to the agent.
+- Execute the analyst, coder, and reviewer workflow, including revision
+  handoffs and a recorded final review outcome.
+- Allow the agent to build and run application/test containers using its
+  independent inner Docker daemon.
+- Write source changes under `/src` and accurate work logs under `/doc`.
+- Preserve project data and clean up transient per-run resources after
+  completion or failure.
+- Report actionable errors and retain useful per-run diagnostic information.
+
+A successful manual Phase 0 or component-level test does not by itself satisfy
+these acceptance criteria.
 
 ---
 
-**End of specification — Prosaic v0.4**
+## Version 0.6 — Default agent roles and handoffs
+
+### Default prompts
+
+Every newly created Prosaic project must contain three independently editable prompts:
+
+- `prompts/analyst.md`
+- `prompts/coder.md`
+- `prompts/reviewer.md`
+
+Prosaic supplies these from bundled templates when `prosaic new` creates a project. Editing a project's prompt files must not modify the bundled templates or prompts in other projects.
+
+### Agent responsibilities
+
+**Analyst**
+- Inspects `/src` without modifying it.
+- Documents project structure, technologies, behavior, build and test procedures.
+- Designs a prioritized test strategy.
+- Writes findings to `/doc/analysis.md`.
+- Reports suspected bugs separately; does not fix them.
+
+**Coder**
+- Uses `/doc/analysis.md` as the implementation plan.
+- Implements tests for existing behavior in `/src`.
+- Does not change production code merely to make tests pass.
+- Records changes, commands, test results, and suspected bugs in `/doc/implementation-log.md`.
+- Responds to actionable reviewer findings.
+
+**Reviewer**
+- Independently inspects the analysis, source, tests, and implementation log.
+- Evaluates coverage, assertions, edge cases, reliability, maintainability, and test validity.
+- Does not modify source or tests.
+- Writes findings and an explicit approval or revision-required verdict to `/doc/review.md`.
+
+### Handoff and iteration
+
+The role documents are durable handoff artifacts. The intended workflow is:
+
+1. Analyst completes `/doc/analysis.md`.
+2. Coder implements the test suite and records work in `/doc/implementation-log.md`.
+3. Reviewer independently evaluates the result and writes `/doc/review.md`.
+4. If revisions are required, Coder addresses the findings and Reviewer evaluates the revised work.
+5. The workflow records its final review outcome in the worklog.
+
+The orchestration must not treat a successful test run as proof that the test suite is adequate. Reviewer approval is a separate quality gate.
+
+The prompts define role responsibilities; Prosaic must implement and manage the execution sequence, handoffs, iteration, and run status. Creating the prompts alone does not constitute implementation of that workflow.
+
+---
+
+## v0.7 — Per-run adapter isolation and model readiness
+
+### Adapter deployment
+
+1. The Ollama compatibility adapter is a first-class Prosaic component,
+   packaged as its own container image.
+2. Prosaic MUST start and manage an adapter container for each execution run.
+3. The adapter MUST NOT run as a manually managed host process.
+4. The adapter MUST NOT receive the host Docker socket or host home directory.
+5. The adapter MUST connect to the host Ollama service through the host
+   gateway, using a configurable endpoint.
+6. The adapter MUST expose its API only on the private network belonging
+   to its execution run. It MUST NOT publish a host port.
+
+### Network isolation and concurrency
+
+1. Each execution run MUST have its own Docker network.
+2. Each run MUST have its own adapter container and OpenCode container.
+3. OpenCode MUST connect to the adapter using a private network alias,
+   not a host address or host-published port.
+4. The adapter MAY use the same internal listening port in every run,
+   because the networks are isolated.
+5. Concurrent projects MUST NOT contend for host adapter ports.
+6. Prosaic MUST namespace and track all per-run Docker resources and
+   clean them up without affecting other runs.
+
+### Model readiness
+
+1. Prosaic MUST verify adapter health before starting OpenCode.
+2. Prosaic MUST verify that the configured local Ollama model is discoverable
+   through the adapter before attempting agent execution.
+3. Readiness checks MUST distinguish adapter connectivity, Ollama
+   connectivity, model existence, and OpenCode model discovery.
+4. Readiness retries MUST have a configurable, bounded timeout.
+5. Failure MUST produce a useful diagnostic identifying the failing layer.
+6. A newly created project MUST NOT require the user to wait an arbitrary
+   period before its first execution.
+
+### Local-only inference
+
+All inference MUST use locally available Ollama models. Prosaic MUST NOT
+silently fall back to cloud model providers.
+
+### Observability
+
+1. Normal execution MUST report meaningful lifecycle progress and failures.
+2. Verbose mode MUST report container lifecycle, readiness checks,
+   model discovery, and role transitions.
+3. Debug mode MUST include diagnostic details and relevant container logs.
+4. Per-run logs MUST be persisted in the project's worklog.
+5. Logs MUST NOT disclose credentials, private keys, or unnecessary
+   prompt contents.
+
+---
+
+**End of specification — Prosaic v0.7**

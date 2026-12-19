@@ -2,6 +2,7 @@ import argparse
 import sys
 
 from prosaic import __version__
+from prosaic.orchestration import create_run, load_run
 from prosaic.projects import (
     create_project,
     find_project,
@@ -30,7 +31,53 @@ def build_parser() -> argparse.ArgumentParser:
     commands.add_parser("list", help="List project prompts")
     commands.add_parser("verify", help="Verify project and host services")
 
+    runs = commands.add_parser("runs", help="Manage orchestration runs")
+    run_commands = runs.add_subparsers(
+        dest="run_command",
+        required=True,
+    )
+
+    create = run_commands.add_parser("create", help="Create a run record")
+    create.add_argument(
+        "--max-revisions",
+        type=int,
+        default=2,
+        help="Maximum coder revisions after the initial implementation (default: 2)",
+    )
+
+    show = run_commands.add_parser("show", help="Show run status")
+    show.add_argument("run_id", help="Run ID to inspect")
+
     return parser
+
+
+def print_run(state: dict) -> None:
+    print(f"Run: {state['run_id']}")
+    print(f"Project: {state['project']}")
+    print(f"Status: {state['status']}")
+    print(f"Current role: {state['current_role'] or 'none'}")
+    print(
+        f"Revisions: {state['revisions']}/{state['max_revisions']}"
+    )
+    print(f"Created: {state['created_at']}")
+    print(f"Updated: {state['updated_at']}")
+
+    if state["review_verdict"]:
+        print(f"Review verdict: {state['review_verdict']}")
+
+    print("Attempts:")
+    if not state["attempts"]:
+        print("  None")
+    else:
+        for index, attempt in enumerate(state["attempts"], start=1):
+            print(
+                f"  {index}. {attempt['role']}: {attempt['status']}"
+                f" (revision {attempt['revision']})"
+            )
+            if attempt["verdict"]:
+                print(f"     Verdict: {attempt['verdict']}")
+            if attempt["error"]:
+                print(f"     Error: {attempt['error']}")
 
 
 def main() -> int:
@@ -42,7 +89,7 @@ def main() -> int:
             project = create_project(args.name)
             print(f"Created Prosaic project: {project}")
             print("Directories: source, worklog, prompts, scaffolding")
-            print("Starter prompt: prompts/analyst.md")
+            print("Default prompts: analyst, coder, reviewer")
             return 0
 
         project = find_project()
@@ -71,6 +118,24 @@ def main() -> int:
 
         if args.command == "verify":
             return 0 if verify_project(project) else 1
+
+        if args.command == "runs":
+            if args.run_command == "create":
+                state = create_run(
+                    project,
+                    max_revisions=args.max_revisions,
+                )
+                print("Created orchestration run.")
+                print_run(state)
+                print(
+                    "State file: "
+                    f"worklog/runs/{state['run_id']}/state.json"
+                )
+                return 0
+
+            if args.run_command == "show":
+                print_run(load_run(project, args.run_id))
+                return 0
 
     except (OSError, ValueError, FileExistsError) as exc:
         print(f"Error: {exc}", file=sys.stderr)
