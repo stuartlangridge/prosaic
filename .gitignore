@@ -1,3 +1,5 @@
 *.pyc
 *.bak
 *.pyc
+publish.*
+filelist.txt

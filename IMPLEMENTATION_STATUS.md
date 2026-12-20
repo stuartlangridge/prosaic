@@ -781,3 +781,41 @@ The agent is instructed to add tests only. Application source modifications
 are outside the acceptance criteria.
 
 <!-- END PROSAIC_PRIMARY_TESTING_PURPOSE_CORRECTION -->
+
+
+<!-- PROSAIC_RUN_WITHOUT_TASK_ARGUMENT -->
+
+## Default workflow requires no command-line task — 2026-12-19
+
+The default purpose of Prosaic is to retrofit a useful automated test
+suite onto an existing project. The bundled analyst, coder and reviewer
+prompts already define that work.
+
+The previous implementation required a positional task string:
+- The CLI joined the supplied words.
+- The runner appended them under a `User task` heading to every role prompt.
+- The resulting prompt was sent to OpenCode for the analyst, coder and
+  reviewer executions.
+
+That design incorrectly made the developer responsible for specifying
+the work that Prosaic is intended to know how to do.
+
+The corrected interface is `prosaic run`, with no positional task.
+The role prompt files are the complete instructions for the default
+workflow. The deterministic orchestrator loads and executes those
+prompts, manages handoffs and iteration limits, and does not invent or
+request another task description.
+
+The earlier handover statement that task text is forwarded to the runner
+is superseded by this correction.
+
+Verification required:
+- CLI accepts `prosaic run` without positional text.
+- CLI rejects a positional task.
+- Runner invokes role prompts without appending a `User task` section.
+- Analyst, coder and reviewer role sequencing and coder iteration limits
+  continue to pass their regression tests.
+- A real-model run must demonstrate that the bundled prompts alone
+  produce the intended test-writing workflow.
+
+<!-- END PROSAIC_RUN_WITHOUT_TASK_ARGUMENT -->

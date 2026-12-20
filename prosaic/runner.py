@@ -102,12 +102,8 @@ def _load_role_prompt(project: Path, role: str, defaults: dict) -> tuple[dict, s
         ) from exc
 
 
-def _build_prompt(role: str, template: str, task: str) -> str:
-    prompt = (
-        f"{template.rstrip()}\n\n"
-        "## User task\n\n"
-        f"{task.strip()}\n"
-    )
+def _build_prompt(role: str, template: str) -> str:
+    prompt = template.rstrip()
 
     if role == "coder":
         prompt += """
@@ -186,7 +182,6 @@ def _record_failure(project: Path, run_id: str, error: Exception) -> None:
 
 def run_workflow(
     project: Path,
-    task: str,
     max_revisions: int = 2,
     runtime_factory=None,
     max_coder_iterations: int = 3,
@@ -194,9 +189,6 @@ def run_workflow(
     """Execute a complete analyst/coder/reviewer workflow."""
 
     project = Path(project).resolve()
-
-    if not isinstance(task, str) or not task.strip():
-        raise ValueError("A non-empty user task is required")
 
     settings = load_settings(project)
     defaults = settings.get("defaults", {})
@@ -268,7 +260,7 @@ def run_workflow(
 
             artifact = project / ROLE_ARTIFACTS[role]
             metadata, template_body = prompts[role]
-            prompt = _build_prompt(role, template_body, task)
+            prompt = _build_prompt(role, template_body)
 
             if role == "coder":
                 maximum = state["max_coder_iterations"]

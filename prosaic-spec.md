@@ -159,7 +159,7 @@ The architecture must continue to prevent OpenCode from receiving the host Docke
 
 - `source/`: The working copy of the software project. The user populates this directory, for example by copying an existing project or cloning a repository into it.
 - `worklog/`: Agent-generated documentation, execution logs, and records of work performed. It is kept outside the source repository.
-- `prompts/`: User-defined prompts and task instructions.
+- `prompts/`: The analyst, coder and reviewer role instructions. These prompts define Prosaic's default test-suite workflow; the run command takes no separate task description.
 - `scaffolding/`: Prosaic-managed supporting files and templates.
 - `prosaic.json`: Project metadata and format version.
 - `settings.json`: Project configuration and defaults.
@@ -261,9 +261,9 @@ The current CLI commands include:
 
 The orchestration module contains role-transition functions. The runtime manager now provides managed environment startup, readiness checks, model discovery, execution, and cleanup. These components have not yet been integrated into a complete user-facing autonomous workflow.
 
-The next execution command to implement is:
+The user-facing workflow command is:
 
-- `prosaic run <prompt>`
+- `prosaic run`
 
 The CLI must discover the current project by locating `prosaic.json` in the current directory or its parent directories.
 
@@ -523,7 +523,7 @@ The next work should proceed in this order:
 2. Implement prompt loading and role-specific handoff artifacts.
 3. Define and implement reliable reviewer verdict handling.
 4. Implement coder/reviewer revision cycles and their persistent state transitions.
-5. Implement `prosaic run <prompt>` as the user-facing execution command.
+5. Implement `prosaic run` as the user-facing execution command.
 6. Implement lifecycle reporting, failure recovery, and interruption handling.
 7. Test the complete workflow with a fresh project.
 8. Repeat tests to establish fresh-project readiness and reliability.
@@ -537,7 +537,7 @@ The next work should proceed in this order:
 
 The complete workflow is not finished until a real Prosaic invocation can:
 
-- Resolve and validate a project and requested prompt.
+- Resolve and validate the current project and its three role prompts.
 - Create and track a persistent run record.
 - Create an isolated per-run Docker network.
 - Start a per-run adapter without publishing its API port on the host.

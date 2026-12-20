@@ -85,7 +85,7 @@ myproj/
 
 - `source/` — the working copy of the software project being inspected or modified.
 - `worklog/` — Prosaic's records of agent activity and work performed, including documentation associated with commits.
-- `prompts/` — agent instructions and task definitions.
+- `prompts/` — the analyst, coder and reviewer instructions that define the default test-suite workflow.
 - `scaffolding/` — supporting templates and files managed by Prosaic.
 - `prosaic.json` — project metadata.
 - `settings.json` — project configuration and execution defaults.
@@ -145,6 +145,14 @@ Verify the project and host services:
 ```
 
 The launcher discovers the host UID, GID, and Docker socket GID dynamically.
+
+Run the default workflow from inside the Prosaic project:
+
+```bash
+/path/to/prosaic/bin/prosaic run
+```
+
+No task description is required. The role prompts in `prompts/` define the analyst, coder and reviewer work. Edit those prompts if you deliberately want a different workflow.
 
 To use an existing project, copy it or clone its repository into the new project's `source/` directory.
 

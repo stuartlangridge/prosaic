@@ -32,7 +32,6 @@ def build_parser() -> argparse.ArgumentParser:
     commands.add_parser("list", help="List project prompts")
     commands.add_parser("verify", help="Verify project and host services")
     run = commands.add_parser("run", help="Run the analyst/coder/reviewer workflow")
-    run.add_argument("task", nargs="+", help="Task for the agents to complete")
     run.add_argument(
         "--max-revisions",
         type=int,
@@ -120,7 +119,6 @@ def main() -> int:
         if args.command == "run":
             state = run_workflow(
                 project,
-                " ".join(args.task),
                 max_revisions=args.max_revisions,
                 max_coder_iterations=args.max_coder_iterations,
             )

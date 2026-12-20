@@ -156,7 +156,6 @@ class RunnerRoleSettingsTests(unittest.TestCase):
 
             state = run_workflow(
                 project,
-                "Test role-specific settings",
                 max_revisions=2,
                 runtime_factory=runtime_factory,
             )
@@ -225,6 +224,7 @@ class RunnerRoleSettingsTests(unittest.TestCase):
                 self.assertEqual(item["context"], context)
                 self.assertEqual(item["temperature"], temperature)
                 self.assertIn(body, item["prompt"])
+                self.assertNotIn("## User task", item["prompt"])
                 self.assertNotIn("---", item["prompt"])
                 self.assertNotIn("model:", item["prompt"])
 
@@ -294,7 +294,6 @@ class RunnerRoleSettingsTests(unittest.TestCase):
 
             state = run_workflow(
                 project,
-                "Test role-specific settings",
                 max_revisions=2,
                 runtime_factory=runtime_factory,
                 max_coder_iterations=2,

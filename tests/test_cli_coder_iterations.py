@@ -8,8 +8,12 @@ from prosaic.cli import build_parser, main
 
 class CLICoderIterationTests(unittest.TestCase):
     def test_run_option_defaults_to_three(self):
-        args = build_parser().parse_args(["run", "implement", "the", "task"])
+        args = build_parser().parse_args(["run"])
         self.assertEqual(args.max_coder_iterations, 3)
+
+    def test_run_rejects_a_positional_task(self):
+        with self.assertRaises(SystemExit):
+            build_parser().parse_args(["run", "write some tests"])
 
     def test_run_forwards_iteration_limit_and_returns_exhausted_status(self):
         project = Path("/tmp/prosaic-cli-test")
@@ -26,9 +30,6 @@ class CLICoderIterationTests(unittest.TestCase):
                     "4",
                     "--max-coder-iterations",
                     "5",
-                    "implement",
-                    "the",
-                    "task",
                 ],
             ),
             patch("prosaic.cli.find_project", return_value=project),
@@ -40,7 +41,6 @@ class CLICoderIterationTests(unittest.TestCase):
         self.assertEqual(result, 2)
         workflow.assert_called_once_with(
             project,
-            "implement the task",
             max_revisions=4,
             max_coder_iterations=5,
         )
