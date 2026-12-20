@@ -170,6 +170,146 @@ def _require_updated_artifact(
     return path.read_text(encoding="utf-8")
 
 
+
+
+
+ANALYST_RECOVERY_SUFFIX = """
+## Mandatory analyst-only recovery instructions
+
+The previous invocation did not produce the required strategic analysis.
+Complete the analyst role now.
+
+You are NOT the coder. Do not implement the test suite.
+
+Inspect the existing project and produce a strategic plan for the coder.
+Identify the architecture, technologies, important interfaces, observable
+behaviours, existing test coverage, test gaps, risks, and suspected bugs.
+Specify prioritised test areas, concrete proposed test cases, expected
+behaviour, edge cases, and evidence the coder should collect.
+
+Do not create, edit, or write any test files.
+Do not run tests or shell commands.
+Do not modify production source code.
+Do not create files in /tmp or anywhere else.
+Do not ask questions or offer choices.
+
+Your only permitted deliverable is /doc/analysis.md.
+Write the complete strategic analysis there, then read it back to verify it.
+The coder will implement the tests in a later workflow stage.
+"""
+def _run_analyst_with_recovery(
+    runtime,
+    artifact: Path,
+    prompt: str,
+    model: str,
+    attempt_number: int,
+    context: int,
+    temperature: float,
+) -> str:
+    """Run the analyst, allowing one corrective invocation for a missing artifact."""
+
+    previous_mtime = (
+        artifact.stat().st_mtime_ns if artifact.is_file() else None
+    )
+
+    recovery_prompt = prompt + ANALYST_RECOVERY_SUFFIX
+    result = runtime.execute_opencode(
+        role="analyst",
+        prompt=prompt,
+        model=model,
+        attempt_number=attempt_number,
+        context=context,
+        temperature=temperature,
+    )
+
+    def validate_execution(execution, label):
+        if execution.get("timed_out"):
+            raise WorkflowError(
+                f"{label} timed out. "
+                f"See {execution.get('stderr_log', 'runtime logs')}."
+            )
+        if execution.get("returncode") != 0:
+            raise WorkflowError(
+                f"{label} failed with exit code "
+                f"{execution.get('returncode')}. "
+                f"See {execution.get('stderr_log', 'runtime logs')}."
+            )
+
+    validate_execution(result, "Analyst execution")
+
+    try:
+        return _require_updated_artifact(
+            artifact, previous_mtime, "analyst"
+        )
+    except WorkflowError as first_error:
+        first_response = str(result.get("stdout", ""))[-12000:]
+
+        recovery_prompt = prompt + """
+
+## Mandatory recovery: previous attempt incomplete
+
+Your previous execution did not create the required `/doc/analysis.md`.
+It therefore did not complete the analyst role.
+
+Your previous response was:
+
+--- BEGIN PREVIOUS RESPONSE ---
+""" + first_response + """
+--- END PREVIOUS RESPONSE ---
+
+Do not repeat that response, summarise the project again, or ask the
+developer what to do. Complete the actual analysis now.
+
+You must inspect the project sufficiently to produce all of the following
+in `/doc/analysis.md`:
+
+1. Project structure, language, technologies and dependencies.
+2. Build, installation and test commands, established from project files.
+3. Public interfaces and observable behaviours that matter.
+4. Existing tests and specific coverage gaps.
+5. A suitable test framework and organisation, with reasons.
+6. A prioritised test plan containing concrete cases and expected outcomes.
+7. Normal, boundary, edge and failure cases.
+8. Suspected bugs, risks and uncertainties, clearly distinguished from
+   requirements.
+9. Evidence supporting your priorities and recommendations.
+
+Use the available file-writing tool to create `/doc/analysis.md`.
+Then verify that the file exists and contains the complete analysis.
+
+This is an unattended workflow stage. Do not ask questions or offer
+choices. Your job is not complete until the file has been written.
+"""
+
+        recovery = runtime.execute_opencode(
+            role="analyst",
+            prompt=recovery_prompt,
+            model=model,
+            attempt_number=attempt_number,
+            context=context,
+            temperature=temperature,
+            iteration_number=2,
+        )
+
+        validate_execution(recovery, "Analyst recovery execution")
+
+        try:
+            return _require_updated_artifact(
+                artifact, previous_mtime, "analyst recovery attempt"
+            )
+        except WorkflowError as recovery_error:
+            raise WorkflowError(
+                f"{first_error}; one corrective invocation also failed: "
+                f"{recovery_error}. "
+                f"First attempt logs: "
+                f"{result.get('stdout_log', 'unavailable')} and "
+                f"{result.get('stderr_log', 'unavailable')}. "
+                f"Recovery logs: "
+                f"{recovery.get('stdout_log', 'unavailable')} and "
+                f"{recovery.get('stderr_log', 'unavailable')}."
+            ) from recovery_error
+
+
 def _record_failure(project: Path, run_id: str, error: Exception) -> None:
     state = load_run(project, run_id)
     message = f"{type(error).__name__}: {error}"
@@ -323,6 +463,18 @@ def run_workflow(
 
                 verdict = None
 
+            elif role == "analyst":
+                artifact_content = _run_analyst_with_recovery(
+                    runtime=runtime,
+                    artifact=artifact,
+                    prompt=prompt,
+                    model=metadata["model"],
+                    attempt_number=attempt_number,
+                    context=metadata["context"],
+                    temperature=metadata["temperature"],
+                )
+                verdict = None
+
             else:
                 previous_mtime = (
                     artifact.stat().st_mtime_ns
@@ -358,9 +510,7 @@ def run_workflow(
                     role,
                 )
 
-                verdict = None
-                if role == "reviewer":
-                    verdict = parse_reviewer_verdict(artifact_content)
+                verdict = parse_reviewer_verdict(artifact_content)
 
             state = complete_role(
                 project,

@@ -569,6 +569,7 @@ class Runtime:
             "--workdir", "/src",
             self.opencode_name,
             "opencode", "run",
+            "--agent", role,
             "--model", model,
             prompt,
         ]

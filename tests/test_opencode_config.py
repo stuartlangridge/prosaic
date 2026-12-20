@@ -29,14 +29,136 @@ class OpenCodeConfigTests(unittest.TestCase):
         )
         self.assertEqual(model["limit"]["context"], 32768)
         self.assertEqual(model["body"]["temperature"], 0.3)
-        self.assertEqual(
-            config["permission"]["external_directory"]["/doc/**"],
-            "allow",
+        self.assertIn(
+            {
+                "action": "external_directory",
+                "resource": "/doc/**",
+                "effect": "allow",
+            },
+            config["permissions"],
         )
-        self.assertEqual(
-            config["permission"]["edit"]["/doc/**"],
-            "allow",
+        analyst_rules = config["agents"]["analyst"]["permissions"]
+        self.assertIn(
+            {"action": "edit", "resource": "*", "effect": "deny"},
+            analyst_rules,
         )
+        self.assertIn(
+            {
+                "action": "edit",
+                "resource": "/doc/analysis.md",
+                "effect": "allow",
+            },
+            analyst_rules,
+        )
+        self.assertIn(
+            {"action": "shell", "resource": "*", "effect": "deny"},
+            analyst_rules,
+        )
+
+
+
+    def test_defines_three_distinct_role_agents(self):
+        config = build_opencode_config(
+            "http://adapter:18473",
+            "ollama/example",
+        )
+        agents = config["agents"]
+
+        self.assertEqual(set(agents), {"analyst", "coder", "reviewer"})
+
+        analyst = agents["analyst"]
+        coder = agents["coder"]
+        reviewer = agents["reviewer"]
+
+        self.assertIn("strategic analyst", analyst["system"].lower())
+        self.assertIn("must not create", analyst["system"].lower())
+        self.assertIn("test-suite coder", coder["system"].lower())
+        self.assertIn("independent reviewer", reviewer["system"].lower())
+
+        coder_rules = coder["permissions"]
+        self.assertIn(
+            {"action": "edit", "resource": "/src/**", "effect": "allow"},
+            coder_rules,
+        )
+        self.assertIn(
+            {"action": "shell", "resource": "*", "effect": "allow"},
+            coder_rules,
+        )
+
+        reviewer_rules = reviewer["permissions"]
+        self.assertIn(
+            {"action": "edit", "resource": "*", "effect": "deny"},
+            reviewer_rules,
+        )
+
+        for agent in agents.values():
+            self.assertIn(
+                {"action": "question", "resource": "*", "effect": "deny"},
+                agent["permissions"],
+            )
+            self.assertIn(
+                {"action": "subagent", "resource": "*", "effect": "deny"},
+                agent["permissions"],
+            )
+
+    def test_runtime_passes_the_selected_agent_and_complete_prompt(self):
+        from pathlib import Path
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        import tempfile
+
+        from prosaic.runtime import Runtime
+
+        for role in ("analyst", "coder", "reviewer"):
+            with self.subTest(role=role), tempfile.TemporaryDirectory() as directory:
+                runtime = Runtime.__new__(Runtime)
+                runtime.execution_settings = {}
+                runtime.opencode_name = "prosaic-test-opencode"
+                runtime.run_directory = Path(directory)
+                runtime.log = lambda message: None
+
+                prompt = f"COMPLETE_{role.upper()}_PROMPT_SENTINEL"
+
+                with patch(
+                    "prosaic.runtime.subprocess.run",
+                    return_value=SimpleNamespace(
+                        returncode=0,
+                        stdout="completed",
+                        stderr="",
+                    ),
+                ) as run:
+                    result = runtime.execute_opencode(
+                        role=role,
+                        prompt=prompt,
+                        model="ollama/example",
+                        attempt_number=1,
+                    )
+
+                command = run.call_args.args[0]
+                self.assertIn("--agent", command)
+                self.assertEqual(
+                    command[command.index("--agent") + 1],
+                    role,
+                )
+                self.assertEqual(
+                    command[command.index("--model") + 1],
+                    "ollama/example",
+                )
+                self.assertEqual(command[-1], prompt)
+                self.assertEqual(result["role"], role)
+
+    def test_analyst_template_is_strategic_and_forbids_test_implementation(self):
+        from pathlib import Path
+
+        prompt = Path(
+            "prosaic/templates/prompts/analyst.md"
+        ).read_text(encoding="utf-8").lower()
+
+        self.assertIn("/doc/analysis.md", prompt)
+        self.assertIn("do not write", prompt)
+        self.assertIn("do not run tests", prompt)
+        self.assertIn("strategic", prompt)
+        self.assertIn("coder", prompt)
 
     def test_preserves_existing_two_argument_call(self):
         config = build_opencode_config(
