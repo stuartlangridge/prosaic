@@ -1,5 +1,5 @@
 ---
-model: ollama/qwen3-coder-next:latest
+model: ollama/deepseek-coder:6.7b
 context: 16384
 temperature: 0.2
 ---

@@ -130,7 +130,7 @@
       "category": "Integration",
       "status": "pending",
       "priority": 4,
-      "description": "Run the analyst against a representative project using a real locally hosted Ollama model and verify the artifact and role restrictions.",
+      "description": "Run the analyst against a representative project using a real locally hosted Ollama model and verify the artifact and role restrictions.\n\nObserved 2026-12-20: the first real-model trial against a small Python project failed because the analyst model exited successfully without creating /doc/analysis.md. It used read tools but did not invoke a file-writing tool. The automatic corrective invocation also failed to create the artifact. The cause and remedy remain to be established; investigate model behaviour, OpenCode tool execution, the Ollama adapter, and their interaction.",
       "dependencies": [
         "RT-001"
       ],
@@ -156,6 +156,12 @@
         {
           "id": "D",
           "description": "Execution progress and diagnostics are observable in persistent logs.",
+          "verified": false,
+          "evidence": null
+        },
+        {
+          "id": "E",
+          "description": "The analyst reliably creates /doc/analysis.md using its permitted file-writing capability and reads the completed artifact back; failure to create it is diagnosed and reported clearly.",
           "verified": false,
           "evidence": null
         }

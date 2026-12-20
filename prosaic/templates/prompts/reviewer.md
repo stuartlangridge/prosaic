@@ -1,6 +1,6 @@
 ---
-model: ollama/qwen3-coder-next:latest
-context: 16384
+model: ollama/gemma4:12b
+context: 8192
 temperature: 0.2
 ---
 
