@@ -8,6 +8,51 @@ from prosaic.runtime import Runtime
 
 
 class RuntimeIterationLogTests(unittest.TestCase):
+    def test_cleanup_saves_adapter_logs_before_removing_container(self):
+        with tempfile.TemporaryDirectory() as directory:
+            runtime = Runtime.__new__(Runtime)
+            runtime.run_directory = Path(directory)
+            runtime.adapter_name = "test-adapter"
+            runtime.network_name = "test-network"
+            runtime.run_id = "test-run"
+            runtime.metadata = {"status": "running"}
+            runtime.log = lambda message: None
+            runtime.save_metadata = lambda: None
+
+            calls = []
+
+            def docker(*arguments, check=True):
+                calls.append(arguments)
+                if arguments[:2] == ("logs", "--timestamps"):
+                    return "adapter diagnostic output"
+                return ""
+
+            runtime.docker = docker
+
+            def resource_labels(resource_type, name):
+                if resource_type == "container" and name == "test-adapter":
+                    return {
+                        "prosaic.managed": "true",
+                        "prosaic.run_id": "test-run",
+                    }
+                return {}
+
+            runtime._resource_labels = resource_labels
+            runtime.cleanup()
+
+            adapter_log = Path(directory) / "adapter.log"
+            self.assertEqual(
+                adapter_log.read_text(encoding="utf-8"),
+                "adapter diagnostic output",
+            )
+            self.assertEqual(
+                calls,
+                [
+                    ("logs", "--timestamps", "test-adapter"),
+                    ("rm", "--force", "test-adapter"),
+                ],
+            )
+
     def test_coder_iterations_get_distinct_log_files(self):
         with tempfile.TemporaryDirectory() as directory:
             runtime = Runtime.__new__(Runtime)

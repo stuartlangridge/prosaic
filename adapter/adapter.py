@@ -174,6 +174,11 @@ class Handler(BaseHTTPRequestHandler):
             "REQUEST_BODY",
             bytes=len(body or b""),
         )
+        log_event(
+            self.request_id,
+            "REQUEST_BODY_CONTENT",
+            body=(body or b"").decode("utf-8", errors="replace"),
+        )
         request_path = self.path.split("?", 1)[0]
 
         # Liveness check: this confirms the adapter process is responding.
@@ -252,6 +257,7 @@ class Handler(BaseHTTPRequestHandler):
                 "CHAT_REQUEST",
                 model=incoming.get("model"),
                 num_ctx=num_ctx,
+                requested_ctx=requested_ctx,
                 stream=bool(incoming.get("stream", False)),
                 message_count=len(messages),
                 message_roles=[m.get("role") for m in messages],
@@ -264,6 +270,28 @@ class Handler(BaseHTTPRequestHandler):
                 ],
                 tool_choice=incoming.get("tool_choice"),
                 request_keys=sorted(incoming.keys()),
+                request=incoming,
+            )
+
+            log_event(
+                request_id,
+                "CHAT_REQUEST_WITHOUT_FULL_REQUEST",
+                model=incoming.get("model"),
+                all_headers=str(self.headers),
+                num_ctx=num_ctx,
+                requested_ctx=requested_ctx,
+                stream=bool(incoming.get("stream", False)),
+                message_count=len(messages),
+                message_roles=[m.get("role") for m in messages],
+                message_content_types=[
+                    type(m.get("content")).__name__ for m in messages
+                ],
+                tool_names=[
+                    t.get("function", {}).get("name")
+                    for t in tools
+                ],
+                tool_choice=incoming.get("tool_choice"),
+                request_keys=sorted(incoming.keys())
             )
 
             if not 1 <= num_ctx <= 262144:
@@ -315,6 +343,7 @@ class Handler(BaseHTTPRequestHandler):
                 message_count=len(payload["messages"]),
                 tool_count=len(payload.get("tools", [])),
                 payload_keys=sorted(payload.keys()),
+                payload=payload,
             )
 
             connection, response = open_upstream(
@@ -355,7 +384,9 @@ class Handler(BaseHTTPRequestHandler):
                 return
 
             if payload["stream"]:
-                self.stream_chat(response, incoming["model"])
+                self.stream_chat(
+                    response, incoming["model"], request_id
+                )
             else:
                 response_body = response.read()
                 result = json.loads(response_body)
@@ -370,6 +401,7 @@ class Handler(BaseHTTPRequestHandler):
                     tool_calls=len(
                         result.get("message", {}).get("tool_calls", [])
                     ),
+                    response=result,
                 )
 
                 self.send_json(
@@ -453,7 +485,7 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(("data: " + json.dumps(data) + "\n\n").encode())
         self.wfile.flush()
 
-    def stream_chat(self, response, model):
+    def stream_chat(self, response, model, request_id="unknown"):
         completion_id = "chatcmpl-" + uuid.uuid4().hex
         created = int(time.time())
         tool_index = 0
@@ -485,6 +517,11 @@ class Handler(BaseHTTPRequestHandler):
                 continue
 
             result = json.loads(line)
+            log_event(
+                request_id,
+                "OLLAMA_STREAM_CHUNK",
+                response=result,
+            )
             message = result.get("message", {})
             content = message.get("content", "")
 

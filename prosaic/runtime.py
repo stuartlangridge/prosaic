@@ -563,6 +563,11 @@ class Runtime:
         )
         config_environment = role_environment["OPENCODE_CONFIG_CONTENT"]
 
+
+        self.log(
+            f"OpenCode role configuration for {role}:\n{config_environment}"
+        )
+
         command = [
             "docker", "exec",
             "--env", f"OPENCODE_CONFIG_CONTENT={config_environment}",
@@ -690,6 +695,22 @@ class Runtime:
                 actual.get(key) == value
                 for key, value in labels.items()
             ):
+                if name == self.adapter_name:
+                    try:
+                        adapter_logs = self.docker(
+                            "logs", "--timestamps", name, check=False
+                        )
+                        adapter_log_path = self.run_directory / "adapter.log"
+                        adapter_log_path.write_text(
+                            adapter_logs or "", encoding="utf-8"
+                        )
+                        self.log(
+                            f"Saved adapter diagnostics to {adapter_log_path}"
+                        )
+                    except Exception as exc:
+                        self.log(
+                            f"Could not save adapter diagnostics: {exc}"
+                        )
                 self.docker("rm", "--force", name, check=False)
                 self.log(f"Removed container {name}")
 

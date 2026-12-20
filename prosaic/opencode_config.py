@@ -84,16 +84,6 @@ def build_opencode_config(
             ),
             "mode": "primary",
             "steps": 16,
-            "system": (
-                "You are Prosaic's strategic analyst. Your job is to inspect "
-                "the existing codebase, understand its architecture and "
-                "observable behaviour, identify test gaps and risks, and "
-                "write a detailed strategic test plan to /doc/analysis.md. "
-                "You must not create, edit, or run tests. You must not modify "
-                "production source code. You must not use shell commands. "
-                "You must not ask the developer questions. The coder, not "
-                "you, implements the test suite."
-            ),
             "permissions": [
                 *discovery_permissions,
                 rule("edit", "*", "deny"),
