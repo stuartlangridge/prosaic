@@ -90,6 +90,22 @@ class OpenCodeConfigTests(unittest.TestCase):
             {"action": "edit", "resource": "*", "effect": "deny"},
             reviewer_rules,
         )
+        reviewer_edit_allows = [
+            rule for rule in reviewer_rules
+            if rule["action"] == "edit" and rule["effect"] == "allow"
+        ]
+        self.assertEqual(
+            reviewer_edit_allows,
+            [{
+                "action": "edit",
+                "resource": "/doc/review.md",
+                "effect": "allow",
+            }],
+        )
+        self.assertIn(
+            "any worklog file other than /doc/review.md",
+            reviewer["system"],
+        )
 
         expected_discovery_rules = [
             {"action": action, "resource": "*", "effect": "allow"}

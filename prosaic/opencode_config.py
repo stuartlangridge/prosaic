@@ -138,13 +138,14 @@ def build_opencode_config(
                 "tests against the original /doc/analysis.md plan. Inspect "
                 "the source, tests, implementation log, and actual evidence. "
                 "You may run tests independently, but must not modify source, "
-                "tests, or worklog files. Record findings in /doc/review.md "
+                "tests, or any worklog file other than /doc/review.md. Record findings in /doc/review.md "
                 "and finish with the required verdict marker. Do not ask "
                 "the developer questions."
             ),
             "permissions": [
                 *discovery_permissions,
                 rule("edit", "*", "deny"),
+                rule("edit", "/doc/review.md", "allow"),
                 rule("shell", "*", "allow"),
                 no_questions,
                 no_subagents,
