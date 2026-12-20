@@ -1,821 +1,141 @@
-# Prosaic — Implementation Status
+# Prosaic Implementation Status
 
-**Status date:** 2026-12-19  
-**Specification:** v0.8  
-**Overall status:** Runtime components implemented and tested; orchestration integration outstanding.
+> GENERATED FILE — DO NOT EDIT BY HAND.
+> Edit `project-status.json` and run `python tools/project_status.py render`.
 
-This document records inspected implementation and demonstrated tests.
+Last updated: 2026-12-20
 
-It distinguishes:
-- Implemented code in the working tree.
-- Tests actually demonstrated.
-- Integration work still outstanding.
-- Requirements that have not yet been verified.
+## Current position
 
-A component-level test does not establish that the complete Prosaic workflow works.
+The core architecture and orchestration components are substantially implemented. The next phase is to establish a reliable, repeatable record of project state and then close the remaining permission, observability, and real-model integration gaps.
+
+## Current next task
+
+**SEC-001 — Verify and correct reviewer artifact permissions** (pending)
+
+Inspect the current OpenCode permission configuration. Ensure the reviewer can create/update /doc/review.md while remaining unable to edit any other file. Do not assume the earlier source inspection remains current.
 
-## 1. Implemented application components
-
-### Project management — implemented
-
-File: `prosaic/projects.py`
-
-- Creates project directories: `source`, `worklog`, `prompts`, `scaffolding`.
-- Creates project metadata and default settings.
-- Installs analyst, coder and reviewer prompt templates.
-- Supports dynamic host UID/GID ownership through environment variables.
-- Provides project discovery and settings loading.
-- Provides prompt listing.
-
-Known configuration detail:
-- The default `ollama.adapter_url` in project settings is currently `http://host.docker.internal:18473`.
-- The managed runtime uses the per-run private-network endpoint `http://prosaic-adapter:18473`.
-- The runtime endpoint, rather than the default host-oriented setting, is used when building OpenCode's execution configuration.
-
-### OpenCode configuration — implemented
-
-File: `prosaic/opencode_config.py`
-
-- Builds OpenCode configuration.
-- Requires an `ollama/` model identifier.
-- Configures the adapter as the OpenCode Ollama-compatible provider.
-- Configures the adapter `/v1` endpoint.
-- Grants `/doc/**` access.
-- Produces `OPENCODE_CONFIG_CONTENT`.
-
-The runtime manager now invokes this configuration builder when starting OpenCode.
-
-### Project verification — implemented
-
-File: `prosaic/verify.py`
-
-Checks:
-- Project metadata.
-- Required project directories.
-- Settings readability.
-- Host Docker Engine access.
-- Ollama API connectivity and model catalogue.
-
-Limitations:
-- Does not check whether the configured model exists.
-- Does not check adapter health.
-- Does not verify OpenCode model discovery.
-- It remains a quick environment/project verification command, not the full runtime readiness system.
-
-The runtime manager performs the execution-specific readiness checks.
-
-### CLI — implemented foundation
-
-File: `prosaic/cli.py`
-
-Commands:
-- `prosaic new`
-- `prosaic list`
-- `prosaic verify`
-- `prosaic runs create`
-- `prosaic runs show`
-
-Not implemented:
-- `prosaic run`
-
-The existing run commands manage persistent state records. They do not yet execute the complete autonomous workflow.
-
-### Orchestration state machine — implemented
-
-File: `prosaic/orchestration.py`
-
-- Persistent JSON run state.
-- Analyst → coder → reviewer transitions.
-- Reviewer approval and revision requests.
-- Bounded coder revision cycles.
-- Failed attempts and retry support.
-- Atomic state-file replacement.
-
-Limitation:
-- State transitions are not yet connected to actual OpenCode role executions.
-- Reviewer verdicts are not yet automatically obtained and processed as part of a complete run.
-
-## 2. Container components
-
-### Prosaic container
-
-File: `Dockerfile`
-
-- Python 3.14 Alpine.
-- Docker CLI.
-- Application code.
-- Python module entry point.
-
-### OpenCode container
-
-File: `runtime/opencode/Dockerfile`
-
-- Based on `ghcr.io/anomalyco/opencode:2.6.4`.
-- Includes Docker CLI.
-- Uses `/src` as working directory.
-- Currently runs as root inside the container.
-- Image rebuilt successfully.
-- Verified with `opencode --version`, reporting `opencode v2.6.4`.
-
-### Adapter container
-
-Files: `adapter/Dockerfile`, `adapter/adapter.py`
-
-- Python 3.14 Alpine.
-- OpenAI-compatible adapter implementation.
-- Internal listening port 18473.
-- Docker health check.
-- Defaults to host Ollama at `host.docker.internal:11434`.
-- Supports per-request context configuration.
-- Used as a private per-run service.
-
-The adapter is started by the runtime manager. It is not a separately managed host process.
-
-### Launcher
-
-File: `bin/prosaic`
-
-- Discovers host UID and GID dynamically.
-- Discovers Docker socket GID dynamically.
-- Mounts the project directory.
-- Mounts the host Docker socket into Prosaic.
-- Does not directly mount the host Docker socket into OpenCode.
-- Supplies host-gateway routing for access to host Ollama.
-
-## 3. Runtime manager
-
-File: `prosaic/runtime.py`
-
-**Status: Implemented in the local working tree; component and integration tests passed.**
-
-The runtime manager provides:
-
-### Per-run network and adapter
-
-- Unique per-run Docker network.
-- Run-specific container names and resource labels.
-- Adapter container creation.
-- Private network alias `prosaic-adapter`.
-- Internal adapter port 18473.
-- No host-published adapter port.
-- Adapter health checking.
-- Host Ollama connectivity checking.
-- Configured local model verification, including model tags and model details.
-
-### Rootless DIND
-
-- Run-specific rootless DIND container.
-- Run-specific certificate and data volumes.
-- TLS/API readiness checking.
-- Docker Engine information retrieval over TLS.
-- Shared `/src` and `/doc` paths.
-- DIND network alias `docker`.
-- Required rootless runtime directory configuration.
-
-The tested configuration uses the `docker:dind-rootless` image and does not use privileged mode or the host Docker socket.
-
-### OpenCode
-
-- OpenCode container creation.
-- Private adapter configuration.
-- DIND TLS client configuration.
-- Read-only client certificate mount.
-- Project source and worklog mounts.
-- OpenCode startup checking.
-- OpenCode version checking.
-- DIND connectivity checking from inside OpenCode.
-- OpenCode model-catalogue discovery.
-- Managed role-prompt execution through `execute_opencode()`.
-
-### Execution and diagnostics
-
-`execute_opencode()`:
-
-- Accepts a supported role, prompt, model and attempt number.
-- Enforces local Ollama model identifiers.
-- Runs `opencode run` in the managed OpenCode container.
-- Applies an execution timeout.
-- Captures standard output and standard error.
-- Persists role-specific output logs under the run worklog.
-- Returns execution status and log information to the caller.
-
-This is a runtime execution primitive. It does not yet perform orchestration state transitions or reviewer handoffs.
-
-### Cleanup
-
-The runtime manager provides run-specific cleanup of:
-
-- OpenCode container.
-- DIND container.
-- Adapter container.
-- DIND certificate volume.
-- DIND data volume.
-- Private Docker network.
-
-Cleanup checks resource ownership labels and run identity before removing resources.
-
-## 4. Demonstrated tests
-
-### Adapter and OpenCode integration — passed
-
-A fresh test run demonstrated:
-
-- Creation of a new private Docker network.
-- Creation and successful health check of a new adapter container.
-- Adapter connection to host Ollama.
-- Successful model discovery through the adapter.
-- Successful OpenCode connection through the private network alias.
-- Successful OpenCode Write tool execution.
-- Successful creation and host-side verification of a worklog file.
-- OpenCode exit code 0.
-- No host-published adapter port.
-
-The test used existing built image tags, but newly created containers and a new isolated network.
-
-The test resources and temporary workspace were subsequently removed. Cleanup was verified.
-
-This was a manually orchestrated integration test, not a complete `prosaic run`.
-
-### Earlier model-discovery intermittency — unresolved root cause
-
-A historical failure produced `ModelUnavailableError` during model discovery. Adapter logs showed an upstream connection reset while requesting Ollama's `/api/tags`.
-
-Later attempts succeeded, and the failure was not reproduced in the subsequent intended-architecture tests.
-
-The precise cause has not been established. Bounded readiness checks and useful diagnostics remain required.
-
-### Rootless DIND — passed
-
-Rootless Docker-in-Docker was tested with the intended configuration.
-
-Demonstrated:
-- Rootless DIND container startup.
-- TLS certificate generation.
-- Successful inner Docker daemon startup.
-- Successful Docker API access over TLS.
-- Docker Engine version retrieval.
-- Successful cleanup of containers, volumes and network.
-
-Two configuration corrections were required during testing:
-- TLS SAN configuration uses the correctly capitalised `DNS:docker` value.
-- `/run/user` requires a writable tmpfs configured for the rootless DIND user's UID/GID.
-
-The resulting configuration passed the readiness test.
-
-### OpenCode and DIND integration — passed
-
-Demonstrated:
-- OpenCode v2.6.4 startup.
-- DIND API access from inside OpenCode.
-- Successful Docker Engine version retrieval from OpenCode.
-- Host Docker socket absent from OpenCode.
-- DIND client certificate volume mounted read-only.
-- Successful cleanup.
-
-### Model discovery and actual inference — passed
-
-A fresh test run demonstrated:
-
-- OpenCode's model catalogue exposed the configured local Ollama model.
-- Actual inference completed using that model.
-- OpenCode used its Write tool to create a worklog file.
-- The exact expected file contents were verified on the host.
-- OpenCode exited successfully.
-- Test resources were removed.
-
-This establishes actual model inference through the adapter, not merely successful API connectivity.
-
-### Managed runtime execution — passed
-
-A fresh test exercised the runtime manager's managed methods together.
-
-Demonstrated:
-
-1. Per-run private network creation.
-2. Adapter startup and health readiness.
-3. Ollama connectivity and model verification.
-4. Rootless DIND startup and TLS readiness.
-5. OpenCode startup.
-6. OpenCode model discovery through the runtime manager.
-7. Role execution through `execute_opencode()`.
-8. Actual local-model inference.
-9. Successful Write-tool creation of a worklog file.
-10. Host-side verification of the expected marker contents.
-11. Execution output and log creation.
-12. Successful managed cleanup.
-
-The test reported:
-
-`MANAGED_EXECUTION_TEST_SUCCESS`
-
-`MANAGED_EXECUTION_TEST_CLEANUP_COMPLETED`
-
-This is the latest demonstrated runtime integration test.
-
-It does not demonstrate that the orchestration state machine, role handoffs, or `prosaic run` CLI are integrated.
-
-## 5. Intended architecture — preserve these decisions
-
-- Host Ubuntu and host Ollama.
-- Local-only inference; no cloud model fallback.
-- Prosaic alone controls host Docker.
-- No host Docker socket access for OpenCode or DIND.
-- One isolated Docker network per run.
-- One adapter container per run.
-- Adapter listens on internal port 18473; no host port publication.
-- OpenCode connects to `http://prosaic-adapter:18473/v1`.
-- Adapter connects to host Ollama through the host gateway.
-- One rootless DIND environment per run.
-- DIND TLS connection available to OpenCode.
-- OpenCode sees project source at `/src` and worklog at `/doc`.
-- Host UID/GID discovered dynamically.
-- No fixed host adapter port.
-- Concurrent projects must not contend for global adapter ports.
-- Host Docker daemon configuration should remain unchanged.
-- No OpenCode installation on the host.
-- No arbitrary waiting for model discovery; use bounded readiness checks.
-- Slow or overnight execution is acceptable where it improves reliability.
-- Run-specific containers, volumes and networks must be independently managed and cleaned up.
-- Do not weaken isolation by passing host Docker access to the agent.
-
-## 6. Outstanding implementation
-
-1. Connect the runtime manager to the orchestration state machine.
-2. Implement role prompt loading and prompt assembly.
-3. Execute analyst, coder and reviewer roles using the managed runtime.
-4. Persist role attempt start, completion and failure transitions around actual executions.
-5. Define a reliable machine-readable reviewer verdict format.
-6. Parse reviewer approval and revisions-required outcomes.
-7. Implement coder revision handoffs driven by reviewer findings.
-8. Handle technical execution failures separately from review-requested revisions.
-9. Implement `prosaic run` as the complete user-facing execution command.
-10. Add lifecycle progress and useful CLI reporting.
-11. Handle interruption and failure recovery safely.
-12. Verify run-state consistency and protection against concurrent state updates.
-13. Test a complete fresh-project workflow.
-14. Test repeated fresh-project execution.
-15. Test concurrent independent runs.
-16. Verify Docker Compose operation through the inner Docker daemon.
-17. Evaluate OpenCode non-root execution and file ownership behaviour.
-18. Integrate dashboard functionality with persistent run history.
-
-## 7. Recommended implementation order
-
-1. Inspect the existing prompt templates and orchestration state machine.
-2. Define the exact role prompt inputs and expected output artifacts.
-3. Implement a runner that connects `Runtime.execute_opencode()` to the orchestration state transitions.
-4. Implement reliable reviewer verdict handling.
-5. Implement coder/reviewer revision cycles.
-6. Add `prosaic run` and lifecycle reporting.
-7. Add interruption handling and reliable cleanup around the complete workflow.
-8. Test the complete workflow using a fresh project.
-9. Test repeated runs and concurrent independent runs.
-10. Verify Docker Compose compatibility and other remaining acceptance criteria.
-11. Integrate dashboard functionality.
-
-## 8. Important working rules
-
-- Do not expose the host Docker socket to OpenCode.
-- Do not change host Docker daemon configuration without necessity.
-- Do not hard-code host UID or GID.
-- Do not publish a fixed adapter host port.
-- Do not silently fall back to cloud inference.
-- Do not mark an acceptance criterion complete without demonstrated evidence.
-- Preserve existing unrelated Docker resources during tests.
-- Use `/tmp` only for temporary test artifacts.
-- Keep the actual project under `~/Scratch/prosaic`.
-- Do not ask the user to repeat source code already supplied.
-- Do not overwrite newer local implementation with an older published archive.
-- Test one meaningful change at a time.
-- Preserve diagnostic evidence and distinguish confirmed defects from untested behaviour.
-
-## 9. Immediate next task
-
-**Implement the orchestration runner.**
-
-The runtime manager can now start the isolated execution environment, discover the configured model, and execute a role prompt. The orchestration state machine can already represent the analyst → coder → reviewer sequence and revision outcomes.
-
-The next task is to connect these existing components without duplicating their responsibilities.
-
-The runner must:
-- Create or load the run state.
-- Start the managed runtime.
-- Load the correct role prompt.
-- Execute the role.
-- Record the attempt outcome.
-- Advance the state machine.
-- Obtain and interpret the reviewer verdict.
-- Perform coder revision cycles within the configured limit.
-- Clean up run-specific runtime resources.
-- Preserve the worklog and diagnostic output.
-
-Do not implement the complete CLI workflow until the runner's state transitions and role handoffs have been tested independently.
-
----
-
-**End of implementation status**
-<!-- PROSAIC_TWO_LOOP_IMPLEMENTATION_STATUS -->
-
-## Workflow architecture reconciliation (2026-12-19)
-
-This section clarifies the intended workflow and corrects any implication
-elsewhere in this status document that the complete two-loop workflow has
-already been implemented.
-
-### Intended workflow
-
-The workflow consists of:
-1. One strategic analyst phase producing a durable plan and acceptance
-   criteria.
-2. A bounded coder inner loop: implement, write/modify tests, run tests,
-   diagnose failures and iterate.
-3. A bounded reviewer outer loop: independently assess the work against the
-   analyst's plan and execution evidence, then approve or return actionable
-   findings to the coder.
-4. On requested revisions, the coder runs its inner loop again before
-   resubmitting to the reviewer.
-
-The inner-loop iteration cap and outer-loop revision cap are separate.
-Both loops and their evidence must be recorded in the worklog.
-
-### Current implementation status — verified as of this entry
-
-| Area | Status |
-|---|---|
-| CLI `prosaic run` command | Implemented; CLI help and dispatch tests passed. |
-| Persistent workflow state and attempts | Implemented and component-tested. |
-| Analyst → coder → reviewer outer revision cycle | Implemented and component-tested. |
-| Reviewer verdict parsing and validation | Implemented and component-tested. |
-| Runtime infrastructure startup and cleanup | Implemented and exercised in managed runtime tests. |
-| YAML front-matter parser | Implemented; 13 parser tests passed. |
-| Parsing the three bundled role prompts | Passed; all three produce a non-empty Markdown body and effective settings. |
-| Per-role model/context/temperature integration | Not yet integrated into the runner/runtime. |
-| Coder inner self-testing loop | Not implemented or demonstrated. |
-| Separate inner-loop iteration limit | Not implemented. |
-| Reviewer independent execution/evidence checks | Not yet demonstrated as a workflow capability. |
-| Deliberately differentiated bundled model defaults | Not yet selected or implemented; all three current bundled prompts use `ollama/qwen3-coder-next:latest`. |
-| Complete real-model two-loop workflow | Not yet demonstrated end to end. |
-
-### Next implementation sequence
-
-1. Complete per-role prompt metadata integration, including model, context and
-   temperature, and validate every configured local model before role execution.
-2. Implement the coder inner self-testing loop with its own limit, explicit
-   completion criteria and recorded test evidence.
-3. Integrate the inner loop with the existing reviewer outer revision cycle.
-4. Ensure reviewer assessment uses the analyst's original plan and actual
-   test evidence, and that review findings return to the coder.
-5. Select appropriate local defaults: large-context strategic analyst,
-   smaller practical coder, and a reviewer from a different model family.
-6. Add component tests for inner-loop repetition, inner-loop exhaustion,
-   outer-loop revision, reviewer approval, failure handling and evidence
-   recording.
-7. Demonstrate a complete real-model workflow before marking the two-loop
-   workflow complete.
-
-The existing outer-loop runner tests do not demonstrate the coder inner
-loop. Parser tests do not demonstrate per-role inference configuration.
-Infrastructure tests do not demonstrate a complete workflow. These
-distinctions must be retained in future status updates.
-
-<!-- END PROSAIC_TWO_LOOP_IMPLEMENTATION_STATUS -->
-
-<!-- PROSAIC_ROLE_SETTINGS_INTEGRATION_UPDATE -->
-## Role-specific prompt settings integration — 2026-12-19
-
-Verified by automated tests:
-
-- YAML front matter is parsed for analyst, coder, and reviewer prompts.
-- Each role's model, context length, and temperature are passed through
-  the workflow runner into the managed OpenCode runtime.
-- YAML front matter is excluded from the prompt body sent to OpenCode.
-- All three configured role models are validated before agent execution.
-- A reviewer rejection returns control to the coder.
-- The coder's subsequent attempt retains its own model, context,
-  temperature, and prompt, while its attempt number increments.
-- The second reviewer cycle can approve the workflow.
-- Runtime cleanup is invoked after the workflow.
-
-Regression test: `tests/test_runner_role_settings.py`.
-Full test suite: 22 tests passed.
-
-This is a mocked-runtime integration test. It does not demonstrate a
-complete real-model workflow using the role-specific settings.
-
-Still outstanding:
-- Implement the coder's bounded inner test-and-correction loop.
-- Ensure the reviewer evaluates the analyst's plan, implementation,
-  test evidence, and completion criteria.
-- Select differentiated bundled defaults based on locally available models.
-- Demonstrate the complete two-loop workflow with real local models.
-<!-- /PROSAIC_ROLE_SETTINGS_INTEGRATION_UPDATE -->
-
-
-<!-- PROSAIC_IMPLEMENTATION_HANDOVER_2026-12-19 -->
-## Implementation handover — 2026-12-19
-
-This section records the demonstrated implementation state and the
-remaining work at the point implementation is paused.
-
-### Implemented and tested
-
-#### CLI and project workflow
-- `prosaic run` is integrated into the CLI.
-- Task text is forwarded to the workflow runner.
-- `--max-revisions` controls the reviewer outer-loop revision limit.
-- CLI dispatch behaviour has been tested, including exit statuses for
-  approval and exhausted revisions.
-- `prosaic new` creates the project structure and bundled prompts.
-- Project verification has been exercised against the host Docker
-  installation and local Ollama service.
-
-#### Persistent orchestration
-- Run state is persisted under the project worklog.
-- Role attempts and their outcomes are recorded.
-- The outer state machine supports analyst, coder and reviewer phases.
-- Reviewer approval, revision requests and revision exhaustion are
-  represented as distinct outcomes.
-- Failure handling persists run or active-role failure information.
-
-#### Prompt parsing and role configuration
-- `prosaic/prompt_files.py` parses YAML front matter.
-- Supported role settings are model, context and temperature.
-- Defaults are inherited from project settings.
-- Cloud model identifiers are rejected.
-- Parser tests cover valid and invalid front matter, inherited defaults,
-  missing settings, invalid values and CRLF input.
-- The three bundled prompts have been checked for successful parsing.
-- `prosaic/opencode_config.py` builds role-specific OpenCode model
-  configuration, including context and temperature settings.
-- Runtime execution passes the role-specific configuration to OpenCode.
-
-#### Runner integration regression test
-- `tests/test_runner_role_settings.py` exercises the real workflow runner
-  and persistent orchestration state machine with a fake runtime.
-- It verifies distinct model, context and temperature settings for all
-  three roles.
-- It verifies that YAML front matter is not sent as prompt text.
-- It verifies that all role models are checked before agent execution.
-- It verifies reviewer rejection followed by a coder retry and eventual
-  reviewer approval.
-- It verifies that the coder retry retains its role configuration and
-  prompt while its attempt number increments.
-- Runtime cleanup is checked.
-
-The complete automated test suite was run on 2026-12-19:
-**22 tests passed.**
-
-These tests include mocked-runtime tests. They do not establish that a
-complete two-loop workflow has succeeded using real local models.
-
-#### Runtime and container architecture
-The following infrastructure tests have previously succeeded:
-- Rootless DIND startup and cleanup.
-- OpenCode and DIND integration on a per-run network.
-- OpenCode model discovery through the adapter.
-- Actual local Ollama inference through the adapter.
-- OpenCode writing a test artifact to the worklog mount.
-- Managed runtime execution through the Prosaic runtime.
-- Verification that the host can see the resulting worklog artifact.
-- Cleanup of managed containers and per-run resources.
-
-No host-published adapter port is required. OpenCode does not receive
-the host Docker socket.
-
-### Not yet implemented or demonstrated
-
-1. **Coder inner loop**
-   - The current runner implements the outer analyst/coder/reviewer
-     revision cycle.
-   - It does not yet implement the coder's bounded test-and-correction
-     loop.
-   - The coder must run tests, inspect results, diagnose failures and
-     correct them before handing work to the reviewer.
-   - The inner-loop limit must be separate from `--max-revisions`.
-
-2. **Reviewer evidence**
-   - The reviewer must assess the original analyst plan and acceptance
-     criteria, implementation and actual test evidence.
-   - Independent reviewer test execution and evidence verification have
-     not yet been demonstrated.
-
-3. **Differentiated bundled model defaults**
-   - Current bundled prompt settings have not yet been finalised as
-     distinct analyst, coder and reviewer model choices.
-   - Model selection must be based on the models actually available
-     through local Ollama.
-   - The reviewer should use a different model family or class from
-     the coder where practical.
-
-4. **Complete two-loop workflow**
-   - A complete analyst → coder inner loop → reviewer → coder revision
-     inner loop → reviewer approval run using real local models has not
-     yet been demonstrated.
-
-### Recommended implementation sequence on resumption
-
-1. Read the current published source archive and compare it with the
-   working checkout before changing code.
-2. Inspect the current runner, orchestration state machine, coder prompt,
-   analyst prompt, reviewer prompt, CLI and project settings.
-3. Design the coder inner loop to fit the existing artifact and state
-   contracts. Preserve the analyst plan and acceptance criteria.
-4. Add focused tests for multiple coder iterations, successful test
-   completion, repeated test failure, iteration-limit exhaustion,
-   persisted iteration evidence and reviewer handoff.
-5. Add a separately configurable coder iteration limit to the CLI and
-   persistent run record.
-6. Update reviewer instructions and tests so review covers the plan,
-   implementation and test evidence.
-7. Inspect locally available Ollama models and choose differentiated
-   bundled role defaults.
-8. Run the complete automated suite.
-9. Exercise the complete workflow using real local models and managed
-   runtime resources.
-10. Update this status document with demonstrated results, not intended
-    or assumed results.
-
-### Source archive and handover
-
-The published source archive is intended to be the convenient way to
-retrieve the complete source files without asking the user to paste
-individual files.
-
-Archive locations:
-- `https://stuartlangridge.github.io/prosaic/filelist.json`
-- `https://stuartlangridge.github.io/prosaic/filelist.txt`
-- Repository: `https://github.com/stuartlangridge/prosaic`
-
-The JSON archive uses the top-level `date_published` field as its
-publication timestamp. Do not expect a `date_generated` field.
-
-On resumption, retrieve the archive directly if possible and inspect
-`date_published` before relying on its contents. The user's machine was
-able to download the JSON archive on 2026-12-19, but the assistant's
-web retrieval was unsuccessful during this session. Do not claim to
-have inspected the latest archive unless it has actually been retrieved.
-
-If the published archive is unavailable to the assistant, do not
-silently substitute a stale raw GitHub file or assume a branch name.
-Establish which source revision is current before proposing changes.
-
-### Working conventions
-
-- Permanent checkout: `~/Scratch/prosaic`.
-- `/tmp` is reserved for disposable test artifacts, not application files.
-- Do not ask the user to paste files already available in the source
-  archive when direct retrieval is working.
-- Do not ask the user to repeat information already recorded here.
-- Make changes in small, testable increments and request test output
-  before proceeding to the next test.
-- Provide complete copy-and-pasteable commands.
-- Never use shell commands such as `exit`, `exit 1`, `exec` or `set -e`
-  that can terminate the user's interactive terminal.
-- Do not change unrelated files or test data.
-- Do not expose the host Docker socket to OpenCode.
-- Do not change host Docker daemon configuration without a compelling
-  demonstrated need.
-- Do not claim tests or acceptance criteria have passed unless they
-  have actually been demonstrated.
-
-<!-- /PROSAIC_IMPLEMENTATION_HANDOVER_2026-12-19 -->
-
-
-<!-- PROSAIC_CODER_LOOP_IMPLEMENTATION_2026-12-19 -->
-
-## Coder inner loop implementation update — 2026-12-19
-
-### Implemented
-
-- Coder attempts execute a bounded inner iteration loop.
-- Coder status markers are parsed and validated.
-- Each iteration is recorded in run state with its status, summary, and log references.
-- Runtime execution logs distinguish coder iterations.
-- `continue` on the final permitted iteration is recorded as `iteration_limit_reached`.
-- Iteration numbering restarts for a new coder attempt after reviewer feedback.
-- Reviewer assessment still occurs after the coder iteration limit is reached.
-- Reviewer approval preserves the terminal `coder_iterations_exhausted` status.
-- CLI supports `--max-coder-iterations`, defaulting to 3.
-- CLI returns exit code 2 for coder iteration exhaustion.
-
-### Verification completed
-
-- Coder iteration state tests passed.
-- Coder status parser tests passed.
-- Runtime iteration log tests passed.
-- Runner regression tests passed for repeated iterations and reviewer revision cycles.
-- Full-runner iteration-limit and reviewer-handoff test passed.
-- CLI default, argument forwarding, and exhausted exit-status tests passed.
-- Full test suite: **38 tests passed** (`python3 -m unittest discover -s tests -v`).
-
-### Not yet demonstrated
-
-- A real end-to-end workflow using live analyst, coder, and reviewer model executions, including multiple coder iterations and reviewer-driven re-entry.
-- Durable worklog quality and completeness across a real multi-iteration run.
-- Independent reviewer assessment using a different model family/class in a real run.
-
-Do not mark these outstanding items complete based solely on unit or fake-runtime tests.
-
-<!-- END PROSAIC_CODER_LOOP_IMPLEMENTATION_2026-12-19 -->
-
-
-<!-- PROSAIC_HOST_CHECKOUT_DEVELOPMENT_STATUS -->
-## Host-checkout development execution — 2026-12-19
-
-A fresh project was created using the standard `prosaic new` command at
-`/tmp/prosaic-live-workflow-test`.
-
-Project creation and metadata, directory, settings, and Docker checks passed.
-Host-side `prosaic verify` failed at Ollama connectivity because the
-application was run directly from the source checkout and attempted to
-resolve the container-oriented `host.docker.internal` endpoint.
-
-This is an execution-context mismatch. It does not establish that host
-Ollama is unavailable.
-
-Required follow-up:
-- Document the direct-host development mode.
-- Use `http://localhost:11434` as the Ollama endpoint for direct host-side
-  verification.
-- Keep the Docker host-gateway endpoint for the intended containerised
-  runtime.
-- Verify both modes independently.
-- Do not treat the host-checkout path as a substitute for testing the
-  launcher-managed Prosaic container.
-
-The exact configuration key/override mechanism must be confirmed against
-the current source before publishing copy-and-paste development commands.
-
-<!-- END PROSAIC_HOST_CHECKOUT_DEVELOPMENT_STATUS -->
-
-
-<!-- PROSAIC_PRIMARY_TESTING_PURPOSE_CORRECTION -->
-
-## Primary purpose clarification — 2026-12-19
-
-Prosaic's primary purpose is to retrofit automated test suites onto
-existing software projects, especially projects with little or no existing
-automated testing.
-
-The default workflow should therefore:
-- Inspect and understand the existing application.
-- Identify its intended and observable behaviour.
-- Develop a test strategy and acceptance criteria.
-- Create a useful automated test suite.
-- Execute the tests and assess what they reveal about the existing code.
-- Have an independent reviewer assess test quality, coverage, and evidence.
-- Record defects and risks found without silently changing application
-  behaviour to make tests pass.
-
-The primary deliverable is the test suite and its supporting evidence and
-documentation. Application feature development and arbitrary refactoring
-are secondary use cases, not the default workflow.
-
-The earlier `prosaic-live-workflow-test` CSV exercise was not a valid test
-of Prosaic's primary purpose: it supplied an existing test suite and asked
-the agent to implement functionality. It must not be counted as successful
-end-to-end validation of the intended workflow.
-
-The replacement live test uses an existing application with no test suite.
-The agent is instructed to add tests only. Application source modifications
-are outside the acceptance criteria.
-
-<!-- END PROSAIC_PRIMARY_TESTING_PURPOSE_CORRECTION -->
-
-
-<!-- PROSAIC_RUN_WITHOUT_TASK_ARGUMENT -->
-
-## Default workflow requires no command-line task — 2026-12-19
-
-The default purpose of Prosaic is to retrofit a useful automated test
-suite onto an existing project. The bundled analyst, coder and reviewer
-prompts already define that work.
-
-The previous implementation required a positional task string:
-- The CLI joined the supplied words.
-- The runner appended them under a `User task` heading to every role prompt.
-- The resulting prompt was sent to OpenCode for the analyst, coder and
-  reviewer executions.
-
-That design incorrectly made the developer responsible for specifying
-the work that Prosaic is intended to know how to do.
-
-The corrected interface is `prosaic run`, with no positional task.
-The role prompt files are the complete instructions for the default
-workflow. The deterministic orchestrator loads and executes those
-prompts, manages handoffs and iteration limits, and does not invent or
-request another task description.
-
-The earlier handover statement that task text is forwarded to the runner
-is superseded by this correction.
-
-Verification required:
-- CLI accepts `prosaic run` without positional text.
-- CLI rejects a positional task.
-- Runner invokes role prompts without appending a `User task` section.
-- Analyst, coder and reviewer role sequencing and coder iteration limits
-  continue to pass their regression tests.
-- A real-model run must demonstrate that the bundled prompts alone
-  produce the intended test-writing workflow.
-
-<!-- END PROSAIC_RUN_WITHOUT_TASK_ARGUMENT -->
+## Baseline recorded from source inspection
+
+- The source snapshot reports project creation/discovery, role-specific settings, the Docker runtime, persistent orchestration state, coder iteration handling, reviewer verdict handling, and the prosaic run workflow as implemented.
+- The source snapshot contains automated tests for prompt files, OpenCode permissions, role settings, coder iteration state and limits, runtime logs, CLI iteration settings, and analyst recovery.
+- These are source-reported implementation claims, not a fresh test run performed by this status tool. Re-run tests in the current checkout before relying on them.
+
+## Outstanding and deferred work
+
+### Dashboard
+
+- [ ] **DASH-001 — Integrate dashboard with persistent run history** — `pending`
+  Implement or complete the dashboard requirements after core workflow correctness and reliability are established.
+  Dependencies: INT-002, REL-001
+  - [ ] A: Dashboard exposes run status, selected model/context, current role and role history.
+  - [ ] B: Dashboard exposes elapsed time, execution results, reviewer verdict, and useful diagnostics.
+  - [ ] C: Dashboard reads persistent run history and does not weaken filesystem or Docker isolation.
+
+### Documentation
+
+- [ ] **DOC-001 — Reconcile specification and user documentation with verified implementation** — `pending`
+  After integration findings are available, remove obsolete implementation claims while preserving normative requirements and historical decisions. Update README usage instructions and ensure status claims distinguish implementation from verification.
+  Dependencies: INT-002
+  - [ ] A: Specification requirements, later addenda, and implementation descriptions no longer contradict each other.
+  - [ ] B: README commands, options, architecture, and limitations match the verified implementation.
+  - [ ] C: Historical material is retained only where useful and clearly identified as historical.
+
+### Integration
+
+- [ ] **INT-001 — Validate analyst execution against a real project** — `pending`
+  Run the analyst against a representative project using a real locally hosted Ollama model and verify the artifact and role restrictions.
+  Dependencies: RT-001
+  - [ ] A: A real Prosaic run starts and completes the analyst phase using local inference.
+  - [ ] B: A useful /doc/analysis.md is produced with project understanding and test strategy.
+  - [ ] C: The analyst does not modify project source files.
+  - [ ] D: Execution progress and diagnostics are observable in persistent logs.
+
+- [ ] **INT-002 — Validate the complete analyst/coder/reviewer workflow** — `pending`
+  Demonstrate the complete two-loop workflow with real local models, including coder self-testing, independent review, revision handoff, and final outcome recording.
+  Dependencies: SEC-001, INT-001, MODEL-001, RT-001
+  - [ ] A: Analyst runs once and its original acceptance criteria remain authoritative.
+  - [ ] B: Coder performs its inner implementation/self-test loop and records commands and results.
+  - [ ] C: Reviewer independently assesses the work and emits a valid verdict.
+  - [ ] D: A revisions-required verdict returns work to the coder and triggers another review.
+  - [ ] E: Approval, iteration exhaustion, and execution failure remain distinct persisted outcomes.
+
+### Models
+
+- [ ] **MODEL-001 — Select and document role-specific local model defaults** — `pending`
+  Inspect the target Ollama installation before choosing defaults. Select an analyst model prioritising reasoning/context, a coder model suited to repeated coding, and a meaningfully independent reviewer model where practical.
+  - [ ] A: Available local Ollama models have been inventoried rather than assumed.
+  - [ ] B: Bundled role defaults reflect the documented role-selection principles.
+  - [ ] C: Configuration and documentation make clear that inference remains local with no cloud fallback.
+
+### Portability
+
+- [x] **PORT-001 — Evaluate architecture for future macOS portability** — `deferred`
+  Deliberately deferred until core Linux/Docker workflow correctness and reliability are established. Revisit portability constraints and required architectural changes when prioritised.
+  - [ ] A: Document host-platform assumptions and Docker/runtime dependencies.
+  - [ ] B: Identify changes required for a supported macOS host without weakening isolation.
+  - [ ] C: Produce an explicit decision and implementation plan or record that no change is currently justified.
+  Blocked because: Deferred by project priority; not required for the next core workflow milestone.
+
+### Reliability
+
+- [ ] **REL-001 — Validate repeated, interrupted, and concurrent runs** — `pending`
+  Establish that independent runs remain isolated and that interruption, recovery, cleanup, and repeated execution do not corrupt project or run state.
+  Dependencies: INT-002
+  - [ ] A: Repeated fresh runs complete without stale-resource interference.
+  - [ ] B: Concurrent runs do not collide in networks, volumes, adapters, logs, or cleanup.
+  - [ ] C: Interrupted runs leave diagnosable state and can be safely recovered or marked failed.
+  - [ ] D: Project data and unrelated Docker resources are preserved.
+
+### Runtime
+
+- [ ] **RT-001 — Implement incremental OpenCode output logging** — `pending`
+  Replace buffered subprocess output collection with safe incremental stdout/stderr draining and persistent progress logging, while preserving timeout, exit-status, and cleanup behaviour.
+  - [ ] A: stdout and stderr are drained without deadlock.
+  - [ ] B: Output is appended and flushed incrementally to the appropriate logs.
+  - [ ] C: Timeout, process termination, non-zero exit, and cleanup behaviour are preserved and tested.
+  - [ ] D: Existing callers and log naming/return contracts remain compatible, or any intentional contract change is documented and tested.
+
+- [ ] **DIND-001 — Validate Docker Compose compatibility through rootless DIND** — `pending`
+  Exercise representative Docker Compose build/up/test workflows using the agent-owned inner Docker daemon.
+  Dependencies: INT-002
+  - [ ] A: A representative Compose project can build images using the inner daemon.
+  - [ ] B: Compose can start dependent services and run project tests successfully.
+  - [ ] C: The workflow does not require or use the host Docker socket.
+  - [ ] D: Resources are cleaned up without affecting host or unrelated Docker resources.
+
+- [ ] **OWN-001 — Evaluate OpenCode non-root execution and file ownership** — `pending`
+  Verify the runtime user, mounted directory ownership, and resulting host file permissions for normal and failure paths.
+  Dependencies: INT-002
+  - [ ] A: OpenCode runs with the intended non-root identity if required by the specification and selected image.
+  - [ ] B: Files created or modified in mounted source/worklog directories have usable host ownership and permissions.
+  - [ ] C: Cleanup and failure paths do not leave inaccessible project data.
+
+### Security
+
+- [ ] **SEC-001 — Verify and correct reviewer artifact permissions** — `pending`
+  Inspect the current OpenCode permission configuration. Ensure the reviewer can create/update /doc/review.md while remaining unable to edit any other file. Do not assume the earlier source inspection remains current.
+  - [ ] A: The reviewer can create and update /doc/review.md.
+  - [ ] B: The reviewer cannot edit any other path.
+  - [ ] C: Analyst and coder permissions remain consistent with their intended role boundaries.
+  - [ ] D: Automated tests cover the reviewer exception and denied paths.
+
+- [ ] **SEC-002 — Verify filesystem and Docker isolation boundaries** — `pending`
+  Verify the actual container mounts, devices, networks, and Docker endpoints against the normative isolation requirements. This is validation, not an invitation to redesign the architecture.
+  Dependencies: INT-002
+  - [ ] A: OpenCode has no host Docker socket or equivalent host Docker control interface.
+  - [ ] B: OpenCode cannot see the host home directory, credentials, browser profiles, or unrelated host files.
+  - [ ] C: OpenCode can access only the intended project source, worklog, and run-specific resources.
+  - [ ] D: Per-run networking, adapter, and rootless DIND remain isolated from other runs and the host Docker daemon.
+
+## Completed work
+
+No tasks have been signed off as complete in this tracker.
+
+## Decisions and working rules
+
+- project-status.json is the authoritative machine-readable implementation tracker.
+- IMPLEMENTATION_STATUS.md is generated from project-status.json and must not be edited manually.
+- prosaic-spec.md defines requirements; its later addenda/reconciliation sections must be considered when interpreting older sections.
+- AI_WORKFLOW.md defines the collaboration and source-archive protocol.
+- A task is complete only after its acceptance criteria have been individually verified and a human explicitly signs it off.
