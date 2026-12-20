@@ -29,6 +29,14 @@ class OpenCodeConfigTests(unittest.TestCase):
         )
         self.assertEqual(model["limit"]["context"], 32768)
         self.assertEqual(model["body"]["temperature"], 0.3)
+        self.assertEqual(
+            config["permission"]["external_directory"]["/doc/**"],
+            "allow",
+        )
+        self.assertEqual(
+            config["permission"]["edit"]["/doc/**"],
+            "allow",
+        )
 
     def test_preserves_existing_two_argument_call(self):
         config = build_opencode_config(

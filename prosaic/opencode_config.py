@@ -69,6 +69,9 @@ def build_opencode_config(
             "external_directory": {
                 "/doc/**": "allow",
             },
+            "edit": {
+                "/doc/**": "allow",
+            },
         },
     }
 
