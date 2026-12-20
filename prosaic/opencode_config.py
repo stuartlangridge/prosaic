@@ -68,6 +68,13 @@ def build_opencode_config(
 
     no_questions = rule("question", "*", "deny")
     no_subagents = rule("subagent", "*", "deny")
+    discovery_permissions = [
+        rule("read", "*", "allow"),
+        rule("glob", "*", "allow"),
+        rule("grep", "*", "allow"),
+        # Native OpenCode tools are sufficient; Code Mode adds no value here.
+        rule("execute", "*", "deny"),
+    ]
 
     agents = {
         "analyst": {
@@ -76,6 +83,7 @@ def build_opencode_config(
                 "never writes or runs tests."
             ),
             "mode": "primary",
+            "steps": 16,
             "system": (
                 "You are Prosaic's strategic analyst. Your job is to inspect "
                 "the existing codebase, understand its architecture and "
@@ -87,6 +95,7 @@ def build_opencode_config(
                 "you, implements the test suite."
             ),
             "permissions": [
+                *discovery_permissions,
                 rule("edit", "*", "deny"),
                 rule("edit", "/doc/analysis.md", "allow"),
                 rule("shell", "*", "deny"),
@@ -99,6 +108,7 @@ def build_opencode_config(
                 "Implements and tests the suite specified by the analyst."
             ),
             "mode": "primary",
+            "steps": 24,
             "system": (
                 "You are Prosaic's test-suite coder. Follow /doc/analysis.md. "
                 "Implement and run the planned tests, diagnose failures, "
@@ -108,6 +118,7 @@ def build_opencode_config(
                 "to make tests pass. Do not ask the developer questions."
             ),
             "permissions": [
+                *discovery_permissions,
                 rule("edit", "*", "deny"),
                 rule("edit", "/src/**", "allow"),
                 rule("edit", "/doc/**", "allow"),
@@ -121,6 +132,7 @@ def build_opencode_config(
                 "Independently assesses the test suite and its evidence."
             ),
             "mode": "primary",
+            "steps": 16,
             "system": (
                 "You are Prosaic's independent reviewer. Assess the coder's "
                 "tests against the original /doc/analysis.md plan. Inspect "
@@ -131,6 +143,7 @@ def build_opencode_config(
                 "the developer questions."
             ),
             "permissions": [
+                *discovery_permissions,
                 rule("edit", "*", "deny"),
                 rule("shell", "*", "allow"),
                 no_questions,

@@ -91,7 +91,18 @@ class OpenCodeConfigTests(unittest.TestCase):
             reviewer_rules,
         )
 
+        expected_discovery_rules = [
+            {"action": action, "resource": "*", "effect": "allow"}
+            for action in ("read", "glob", "grep")
+        ]
+        no_code_mode = {
+            "action": "execute", "resource": "*", "effect": "deny"
+        }
+
         for agent in agents.values():
+            for rule in expected_discovery_rules:
+                self.assertIn(rule, agent["permissions"])
+            self.assertIn(no_code_mode, agent["permissions"])
             self.assertIn(
                 {"action": "question", "resource": "*", "effect": "deny"},
                 agent["permissions"],
@@ -100,6 +111,10 @@ class OpenCodeConfigTests(unittest.TestCase):
                 {"action": "subagent", "resource": "*", "effect": "deny"},
                 agent["permissions"],
             )
+
+        self.assertEqual(analyst["steps"], 16)
+        self.assertEqual(coder["steps"], 24)
+        self.assertEqual(reviewer["steps"], 16)
 
     def test_runtime_passes_the_selected_agent_and_complete_prompt(self):
         from pathlib import Path
