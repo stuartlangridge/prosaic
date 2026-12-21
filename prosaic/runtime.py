@@ -563,11 +563,38 @@ class Runtime:
         )
         config_environment = role_environment["OPENCODE_CONFIG_CONTENT"]
 
+        # Passing the opencode config in the environment to the
+        # opencode run command doesn't work, because we started
+        # an opencode server and it is the server's config that
+        # matters. So we copy the config in to one of the files
+        # that opencode looks in to get its config (see docs at
+        # https://opencode.ai/docs/config/) and then reread the
+        # config with opencode reload before doing the real run
+        # command.
 
-        self.log(
-            f"OpenCode role configuration for {role}:\n{config_environment}"
+        self.log(f"OpenCode passed config "
+            f"for {role}:\n{config_environment}")
+
+        # copy config in
+        config_path_in_container = "/root/.config/opencode/opencode.json"
+        subprocess.run([
+                "docker", "exec", "-i",
+                self.opencode_name,
+                "sh", "-c",
+                f"cat > {config_path_in_container}",
+            ],
+            input=config_environment,
+            text=True,
+            check=True,
         )
 
+        # and reload it
+        subprocess.run(
+            ["docker", "exec", self.opencode_name, "opencode", "reload"],
+            check=True,
+        )
+
+        # and now actually tell opencode to do the work
         command = [
             "docker", "exec",
             "--env", f"OPENCODE_CONFIG_CONTENT={config_environment}",
