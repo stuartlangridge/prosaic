@@ -98,7 +98,7 @@ def build_opencode_config(
                 "Implements and tests the suite specified by the analyst."
             ),
             "mode": "primary",
-            "steps": 24,
+            "steps": 48,
             "system": (
                 "You are Prosaic's test-suite coder. Follow /doc/analysis.md. "
                 "Implement and run the planned tests, diagnose failures, "
