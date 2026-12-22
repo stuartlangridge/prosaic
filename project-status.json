@@ -1,7 +1,7 @@
 {
   "version": 1,
   "last_updated": "2026-12-22",
-  "project_position": "The core orchestration, per-run adapter, isolated OpenCode/DIND runtime, persistent run state, role-specific settings, and three role prompts are implemented. A real local-model analyst run has successfully produced a detailed analysis plan.\nThe focused tests and complete unittest suite passed after test maintenance on 2026-12-22, as confirmed by the user. This establishes regression-test status, not end-to-end workflow acceptance.\nThe reviewer has not yet been validated in a complete real-model workflow. The immediate next task is verifying reviewer artifact permissions. Role-specific tool profiles and structured coder status handoff remain outstanding.\nSource preservation, resume, lifecycle recovery, persistent events, reporting, and end-to-end reliability remain outstanding.",
+  "project_position": "The core orchestration, per-run adapter, isolated OpenCode/DIND runtime, persistent run state, role-specific settings, and three role prompts are implemented. A real local-model analyst run has successfully produced a detailed analysis plan.\nThe focused tests and complete unittest suite passed after test maintenance on 2026-12-22, as confirmed by the user. This establishes regression-test status, not end-to-end workflow acceptance.\nThe reviewer has not yet been validated in a complete real-model workflow. The immediate next task is verifying reviewer artifact permissions. Role-specific tool profiles and structured coder status handoff, including durable implementation-report validation, remain outstanding.\nSource preservation, resume, lifecycle recovery, persistent events, reporting, and end-to-end reliability remain outstanding.",
   "baseline": [
     "Source inspection shows that the CLI, project management, per-run runtime, adapter integration, rootless DIND orchestration, role-specific settings, persistent orchestration state, coder iteration state, reviewer verdict parsing, and three-role runner are implemented.",
     "Automated tests cover role settings, OpenCode configuration, prompt loading, coder iteration state and limits, runtime logs, CLI iteration settings, analyst recovery, and project-status management. On 2026-12-22, the user confirmed that both the focused test suites and the complete unittest suite passed after the test-maintenance changes.",
@@ -16,7 +16,8 @@
     "AI_WORKFLOW.md defines the collaboration and source-archive protocol.",
     "A task is complete only after its acceptance criteria have been individually verified and a human explicitly signs it off.",
     "After every substantive implementation or validation milestone, reconcile project-status.json, record evidence against existing acceptance criteria, and add newly discovered work before moving to the next task.",
-    "SEC-001 defines OpenCode native edit-tool permissions, not a filesystem security boundary. Reviewer shell access remains allowed and can bypass those edit restrictions; agents operate on a disposable project copy."
+    "SEC-001 defines OpenCode native edit-tool permissions, not a filesystem security boundary. Reviewer shell access remains allowed and can bypass those edit restrictions; agents operate on a disposable project copy.",
+    "The coder's implementation report is a durable reviewer-facing evidence artifact; the structured coder status is a separate machine-readable orchestration signal. Neither substitutes for the other."
   ],
   "current_next_task": "SEC-001",
   "tasks": [
@@ -529,54 +530,90 @@
     },
     {
       "id": "AGENT-002",
-      "title": "Implement structured coder iteration status handoff",
+      "title": "Implement durable coder report and structured iteration handoff",
       "category": "Agents",
       "status": "pending",
       "priority": 13,
-      "description": "Replace the coder's fragile Markdown status marker with a dedicated structured OpenCode tool. Prosaic must receive a validated continue or ready_for_review result associated with the correct run and iteration. This is an iteration-completion signal, not a test-quality gate.",
+      "description": "Implement two distinct parts of the coder-to-reviewer handoff: a durable, substantive implementation report and a structured machine-readable iteration status signal. The report is evidence for the reviewer; the status signal tells Prosaic whether the coder wants to continue or is ready for review. Prosaic must validate the handoff mechanically before invoking the reviewer, without treating the coder's status or reported test success as evidence of test quality.",
       "dependencies": [
         "AGENT-001"
       ],
       "acceptance": [
         {
           "id": "A",
-          "description": "Register a custom OpenCode tool with a schema restricted to continue and ready_for_review.",
+          "description": "Register a custom OpenCode tool whose status input is restricted to continue and ready_for_review.",
           "verified": false,
           "evidence": null
         },
         {
           "id": "B",
-          "description": "Associate each status record with trusted Prosaic run, attempt and iteration identifiers.",
+          "description": "Associate each status submission with trusted Prosaic run, coder attempt and iteration identifiers supplied by the execution context, not trusted to agent-provided identifiers.",
           "verified": false,
           "evidence": null
         },
         {
           "id": "C",
-          "description": "Persist the status atomically in a per-run location accessible to Prosaic.",
+          "description": "Persist each status atomically in a per-run location accessible to Prosaic, with the associated attempt and iteration.",
           "verified": false,
           "evidence": null
         },
         {
           "id": "D",
-          "description": "Reject invalid, conflicting or out-of-context status submissions.",
+          "description": "Reject invalid, duplicate, conflicting, stale or out-of-context status submissions.",
           "verified": false,
           "evidence": null
         },
         {
           "id": "E",
-          "description": "Treat a missing status record as an incomplete iteration rather than advancing the workflow.",
+          "description": "Treat a missing or invalid status submission as an incomplete coder iteration; do not advance to another iteration or reviewer.",
           "verified": false,
           "evidence": null
         },
         {
           "id": "F",
-          "description": "Remove the coder Markdown status-marker parser and obsolete prompt instructions.",
+          "description": "Remove the Markdown status-marker parser and obsolete prompt instructions once the structured status tool is integrated.",
           "verified": false,
           "evidence": null
         },
         {
           "id": "G",
-          "description": "Assess whether reviewer verdicts should use an equivalent structured handoff.",
+          "description": "The coder creates and maintains worklog/implementation-log.md as a substantive, durable report. Each iteration records the files changed, tests added or changed, commands actually run, observed results (including failures), unresolved issues, suspected application bugs, and deviations from the analyst's plan. The report distinguishes observed facts from the coder's interpretations and claims.",
+          "verified": false,
+          "evidence": null
+        },
+        {
+          "id": "H",
+          "description": "The report contains an identifiable entry for the current coder iteration. Prosaic verifies that the report was created or updated for that iteration and that its required report fields are present. A non-empty file, changed timestamp, or status submission alone is insufficient. This is a mechanical completeness check, not an assessment of report truth or test quality.",
+          "verified": false,
+          "evidence": null
+        },
+        {
+          "id": "I",
+          "description": "Prosaic starts the reviewer only after both the structured ready_for_review status and a valid current implementation-report entry have been received. If either is missing or invalid, the run records a handoff failure and does not invoke the reviewer.",
+          "verified": false,
+          "evidence": null
+        },
+        {
+          "id": "J",
+          "description": "The reviewer is instructed and able to read the original analyst plan, implementation report, source and tests. It independently checks the work and reported test evidence rather than relying on the coder's conclusions.",
+          "verified": false,
+          "evidence": null
+        },
+        {
+          "id": "K",
+          "description": "On reviewer-requested revisions, the coder appends or updates the report with a distinct entry for each subsequent iteration, preserving useful evidence and recording how review findings were addressed. The next review receives the updated report.",
+          "verified": false,
+          "evidence": null
+        },
+        {
+          "id": "L",
+          "description": "Automated tests cover status validation and persistence, missing or incomplete reports, stale reports, iteration identity, reviewer gating, and report preservation across revision cycles. Tests prove that invalid handoffs cannot invoke the reviewer.",
+          "verified": false,
+          "evidence": null
+        },
+        {
+          "id": "M",
+          "description": "Assess whether reviewer verdicts need an equivalent structured handoff. Record the decision and rationale; implement it only if required for reliable orchestration.",
           "verified": false,
           "evidence": null
         }

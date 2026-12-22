@@ -9,7 +9,7 @@ Last updated: 2026-12-22
 
 The core orchestration, per-run adapter, isolated OpenCode/DIND runtime, persistent run state, role-specific settings, and three role prompts are implemented. A real local-model analyst run has successfully produced a detailed analysis plan.
 The focused tests and complete unittest suite passed after test maintenance on 2026-12-22, as confirmed by the user. This establishes regression-test status, not end-to-end workflow acceptance.
-The reviewer has not yet been validated in a complete real-model workflow. The immediate next task is verifying reviewer artifact permissions. Role-specific tool profiles and structured coder status handoff remain outstanding.
+The reviewer has not yet been validated in a complete real-model workflow. The immediate next task is verifying reviewer artifact permissions. Role-specific tool profiles and structured coder status handoff, including durable implementation-report validation, remain outstanding.
 Source preservation, resume, lifecycle recovery, persistent events, reporting, and end-to-end reliability remain outstanding.
 
 ## Current next task
@@ -38,16 +38,22 @@ Inspect and verify the reviewer OpenCode edit permissions. The reviewer must be 
   - [ ] C: Ensure unnecessary tools are not exposed to each role.
   - [ ] D: Verify each role retains the tools needed to perform its responsibilities.
 
-- [ ] **AGENT-002 — Implement structured coder iteration status handoff** — `pending`
-  Replace the coder's fragile Markdown status marker with a dedicated structured OpenCode tool. Prosaic must receive a validated continue or ready_for_review result associated with the correct run and iteration. This is an iteration-completion signal, not a test-quality gate.
+- [ ] **AGENT-002 — Implement durable coder report and structured iteration handoff** — `pending`
+  Implement two distinct parts of the coder-to-reviewer handoff: a durable, substantive implementation report and a structured machine-readable iteration status signal. The report is evidence for the reviewer; the status signal tells Prosaic whether the coder wants to continue or is ready for review. Prosaic must validate the handoff mechanically before invoking the reviewer, without treating the coder's status or reported test success as evidence of test quality.
   Dependencies: AGENT-001
-  - [ ] A: Register a custom OpenCode tool with a schema restricted to continue and ready_for_review.
-  - [ ] B: Associate each status record with trusted Prosaic run, attempt and iteration identifiers.
-  - [ ] C: Persist the status atomically in a per-run location accessible to Prosaic.
-  - [ ] D: Reject invalid, conflicting or out-of-context status submissions.
-  - [ ] E: Treat a missing status record as an incomplete iteration rather than advancing the workflow.
-  - [ ] F: Remove the coder Markdown status-marker parser and obsolete prompt instructions.
-  - [ ] G: Assess whether reviewer verdicts should use an equivalent structured handoff.
+  - [ ] A: Register a custom OpenCode tool whose status input is restricted to continue and ready_for_review.
+  - [ ] B: Associate each status submission with trusted Prosaic run, coder attempt and iteration identifiers supplied by the execution context, not trusted to agent-provided identifiers.
+  - [ ] C: Persist each status atomically in a per-run location accessible to Prosaic, with the associated attempt and iteration.
+  - [ ] D: Reject invalid, duplicate, conflicting, stale or out-of-context status submissions.
+  - [ ] E: Treat a missing or invalid status submission as an incomplete coder iteration; do not advance to another iteration or reviewer.
+  - [ ] F: Remove the Markdown status-marker parser and obsolete prompt instructions once the structured status tool is integrated.
+  - [ ] G: The coder creates and maintains worklog/implementation-log.md as a substantive, durable report. Each iteration records the files changed, tests added or changed, commands actually run, observed results (including failures), unresolved issues, suspected application bugs, and deviations from the analyst's plan. The report distinguishes observed facts from the coder's interpretations and claims.
+  - [ ] H: The report contains an identifiable entry for the current coder iteration. Prosaic verifies that the report was created or updated for that iteration and that its required report fields are present. A non-empty file, changed timestamp, or status submission alone is insufficient. This is a mechanical completeness check, not an assessment of report truth or test quality.
+  - [ ] I: Prosaic starts the reviewer only after both the structured ready_for_review status and a valid current implementation-report entry have been received. If either is missing or invalid, the run records a handoff failure and does not invoke the reviewer.
+  - [ ] J: The reviewer is instructed and able to read the original analyst plan, implementation report, source and tests. It independently checks the work and reported test evidence rather than relying on the coder's conclusions.
+  - [ ] K: On reviewer-requested revisions, the coder appends or updates the report with a distinct entry for each subsequent iteration, preserving useful evidence and recording how review findings were addressed. The next review receives the updated report.
+  - [ ] L: Automated tests cover status validation and persistence, missing or incomplete reports, stale reports, iteration identity, reviewer gating, and report preservation across revision cycles. Tests prove that invalid handoffs cannot invoke the reviewer.
+  - [ ] M: Assess whether reviewer verdicts need an equivalent structured handoff. Record the decision and rationale; implement it only if required for reliable orchestration.
 
 ### Dashboard
 
@@ -229,3 +235,4 @@ No tasks have been signed off as complete in this tracker.
 - A task is complete only after its acceptance criteria have been individually verified and a human explicitly signs it off.
 - After every substantive implementation or validation milestone, reconcile project-status.json, record evidence against existing acceptance criteria, and add newly discovered work before moving to the next task.
 - SEC-001 defines OpenCode native edit-tool permissions, not a filesystem security boundary. Reviewer shell access remains allowed and can bypass those edit restrictions; agents operate on a disposable project copy.
+- The coder's implementation report is a durable reviewer-facing evidence artifact; the structured coder status is a separate machine-readable orchestration signal. Neither substitutes for the other.
