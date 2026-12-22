@@ -7,7 +7,10 @@ Last updated: 2026-12-22
 
 ## Current position
 
-The core orchestration, per-run adapter, isolated OpenCode/DIND runtime, persistent run state, role-specific settings, and three role prompts are implemented. A real local-model analyst run has successfully produced a detailed analysis plan. Real coder trials have demonstrated test creation and execution, but the coder's iteration handoff remains unreliable and one run reported an inaccurate passing-test summary. The reviewer has not yet been validated in a complete real-model workflow. The immediate focus is correcting role permissions, defining minimal role-specific OpenCode tool profiles, and replacing the coder's text status marker with a structured handoff. Source preservation, resume, lifecycle recovery, persistent events, reporting, and end-to-end reliability remain outstanding.
+The core orchestration, per-run adapter, isolated OpenCode/DIND runtime, persistent run state, role-specific settings, and three role prompts are implemented. A real local-model analyst run has successfully produced a detailed analysis plan.
+The focused tests and complete unittest suite passed after test maintenance on 2026-12-22, as confirmed by the user. This establishes regression-test status, not end-to-end workflow acceptance.
+The reviewer has not yet been validated in a complete real-model workflow. The immediate next task is verifying reviewer artifact permissions. Role-specific tool profiles and structured coder status handoff remain outstanding.
+Source preservation, resume, lifecycle recovery, persistent events, reporting, and end-to-end reliability remain outstanding.
 
 ## Current next task
 
@@ -18,7 +21,7 @@ Inspect the current OpenCode permission configuration. Ensure the reviewer can c
 ## Baseline recorded from source inspection
 
 - Source inspection shows that the CLI, project management, per-run runtime, adapter integration, rootless DIND orchestration, role-specific settings, persistent orchestration state, coder iteration state, reviewer verdict parsing, and three-role runner are implemented.
-- Automated tests exist for role settings, OpenCode configuration, prompt loading, coder iteration state and limits, runtime logs, CLI iteration settings, analyst recovery, and project-status management. These are source-reported tests, not a fresh test run.
+- Automated tests cover role settings, OpenCode configuration, prompt loading, coder iteration state and limits, runtime logs, CLI iteration settings, analyst recovery, and project-status management. On 2026-12-22, the user confirmed that both the focused test suites and the complete unittest suite passed after the test-maintenance changes.
 - A real local-model analyst run 20261221T203721Z-bcc4b4f6 completed and produced a detailed analysis document. INT-001 criteria A and B have been verified by the user.
 - Real coder trials on 2026-12-22 created tests and executed them, but did not complete the required status handoff. The latest reported test summary was inconsistent with the user's independent test result. No complete reviewer cycle has yet been demonstrated.
 - The published archive is a source snapshot. Re-run focused and full tests in the current checkout before relying on source-reported test coverage.
