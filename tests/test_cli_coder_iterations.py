@@ -43,6 +43,7 @@ class CLICoderIterationTests(unittest.TestCase):
             project,
             max_revisions=4,
             max_coder_iterations=5,
+            skip_analyst=False,
         )
 
 

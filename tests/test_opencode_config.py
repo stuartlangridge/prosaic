@@ -70,8 +70,11 @@ class OpenCodeConfigTests(unittest.TestCase):
         coder = agents["coder"]
         reviewer = agents["reviewer"]
 
-        self.assertIn("strategic analyst", analyst["system"].lower())
-        self.assertIn("must not create", analyst["system"].lower())
+        self.assertIn(
+            "strategic codebase analyst",
+            analyst["description"].lower(),
+        )
+        self.assertNotIn("system", analyst)
         self.assertIn("test-suite coder", coder["system"].lower())
         self.assertIn("independent reviewer", reviewer["system"].lower())
 
@@ -129,7 +132,7 @@ class OpenCodeConfigTests(unittest.TestCase):
             )
 
         self.assertEqual(analyst["steps"], 16)
-        self.assertEqual(coder["steps"], 24)
+        self.assertEqual(coder["steps"], 48)
         self.assertEqual(reviewer["steps"], 16)
 
     def test_runtime_passes_the_selected_agent_and_complete_prompt(self):
@@ -186,8 +189,12 @@ class OpenCodeConfigTests(unittest.TestCase):
         ).read_text(encoding="utf-8").lower()
 
         self.assertIn("/doc/analysis.md", prompt)
-        self.assertIn("do not write", prompt)
-        self.assertIn("do not run tests", prompt)
+        self.assertIn("do not modify production source code", prompt)
+        self.assertIn(
+            "do not create or modify tests, fixtures or test scaffolding",
+            prompt,
+        )
+        self.assertIn("do not run shell commands or tests", prompt)
         self.assertIn("strategic", prompt)
         self.assertIn("coder", prompt)
 

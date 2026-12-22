@@ -61,20 +61,34 @@ class RuntimeIterationLogTests(unittest.TestCase):
             runtime.execution_settings = {"timeout": 30}
             runtime.log = lambda message: None
 
-            results = [
-                SimpleNamespace(
-                    returncode=0,
-                    stdout="iteration one output",
-                    stderr="iteration one diagnostic",
+            agent_outputs = {
+                "first iteration": (
+                    "iteration one output",
+                    "iteration one diagnostic",
                 ),
-                SimpleNamespace(
-                    returncode=0,
-                    stdout="iteration two output",
-                    stderr="iteration two diagnostic",
+                "second iteration": (
+                    "iteration two output",
+                    "iteration two diagnostic",
                 ),
-            ]
+            }
+            subprocess_calls = []
 
-            with patch("subprocess.run", side_effect=results):
+            def fake_run(command, **kwargs):
+                subprocess_calls.append(command)
+
+                if "--agent" in command:
+                    stdout, stderr = agent_outputs[command[-1]]
+                else:
+                    # OpenCode config installation and reload.
+                    stdout, stderr = "", ""
+
+                return SimpleNamespace(
+                    returncode=0,
+                    stdout=stdout,
+                    stderr=stderr,
+                )
+
+            with patch("subprocess.run", side_effect=fake_run):
                 first = runtime.execute_opencode(
                     role="coder",
                     prompt="first iteration",
@@ -89,6 +103,16 @@ class RuntimeIterationLogTests(unittest.TestCase):
                     attempt_number=1,
                     iteration_number=2,
                 )
+
+            agent_calls = [
+                command for command in subprocess_calls
+                if "--agent" in command
+            ]
+            self.assertEqual(len(agent_calls), 2)
+            self.assertEqual(
+                [command[-1] for command in agent_calls],
+                ["first iteration", "second iteration"],
+            )
 
             self.assertNotEqual(first["stdout_log"], second["stdout_log"])
             self.assertNotEqual(first["stderr_log"], second["stderr_log"])

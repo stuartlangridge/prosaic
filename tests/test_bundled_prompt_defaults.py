@@ -20,8 +20,8 @@ class BundledPromptDefaultsTests(unittest.TestCase):
             / "prompts"
         )
         expected = {
-            "analyst": ("ollama/qwen3-coder-next:latest", 16384),
-            "coder": ("ollama/deepseek-coder:6.7b", 16384),
+            "analyst": ("ollama/qwen3.8:27b", 32768),
+            "coder": ("ollama/qwen3.5:9b", 32768),
             "reviewer": ("ollama/gemma4:12b", 8192),
         }
 
