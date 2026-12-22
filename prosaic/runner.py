@@ -102,65 +102,6 @@ def _load_role_prompt(project: Path, role: str, defaults: dict) -> tuple[dict, s
         ) from exc
 
 
-def _build_prompt(role: str, template: str) -> str:
-    prompt = template.rstrip()
-
-    if role == "coder":
-        prompt += """
-## Required coder iteration status
-
-Maintain `/doc/implementation-log.md`, preserving useful evidence from
-earlier iterations. Record the work performed in this iteration, commands
-run, actual test results, failures, diagnosis, corrections and unresolved
-issues.
-
-The final non-empty line of the file MUST be exactly one of:
-
-PROSAIC_CODER_STATUS: continue
-
-PROSAIC_CODER_STATUS: ready_for_review
-
-Use `continue` if more implementation or testing work is needed.
-Use `ready_for_review` only when the analyst's acceptance criteria have
-been addressed and the available evidence supports submission.
-
-There must be exactly one status marker in the file. Replace the previous
-iteration's marker when updating the log. Do not put text after the marker.
-
-IMPORTANT: The status marker is part of `/doc/implementation-log.md`,
-not merely your final conversational response.
-
-Before finishing this iteration:
-1. Finish all implementation and test work.
-2. Update `/doc/implementation-log.md` with the actual results.
-3. Put exactly one status marker on its own final non-empty line:
-   `PROSAIC_CODER_STATUS: continue` if more work is needed, or
-   `PROSAIC_CODER_STATUS: ready_for_review` if the work is complete.
-4. Do not format the marker as Markdown or put it in a code block.
-5. Read `/doc/implementation-log.md` back and verify that its final
-   non-empty line is exactly the chosen marker.
-
-Do not finish the iteration until that verification succeeds.
-"""
-    elif role == "reviewer":
-        prompt += """
-## Required machine-readable verdict
-
-Write your complete review to `/doc/review.md`.
-
-The final non-empty line of that file MUST be exactly one of:
-
-PROSAIC_VERDICT: approved
-
-PROSAIC_VERDICT: revisions_required
-
-Use `approved` only when the test suite meets your review criteria.
-Use `revisions_required` when actionable revisions are needed.
-Do not include both markers. Do not put additional text after the marker.
-"""
-    return prompt
-
-
 def _require_updated_artifact(
     path: Path,
     previous_mtime: int | None,
@@ -431,7 +372,7 @@ def run_workflow(
 
             artifact = project / ROLE_ARTIFACTS[role]
             metadata, template_body = prompts[role]
-            prompt = _build_prompt(role, template_body)
+            prompt = template_body.rstrip()
 
             if role == "coder":
                 maximum = state["max_coder_iterations"]

@@ -48,3 +48,17 @@ Include:
 7. A clear verdict: approved, or revisions required.
 
 Be precise. The coder should be able to act on your findings without guessing what you mean.
+
+## Required machine-readable verdict
+
+Write your complete review to `/doc/review.md`.
+
+The final non-empty line of that file MUST be exactly one of:
+
+PROSAIC_VERDICT: approved
+
+PROSAIC_VERDICT: revisions_required
+
+Use `approved` only when the test suite meets your review criteria.
+Use `revisions_required` when actionable revisions are needed.
+Do not include both markers. Do not put additional text after the marker.
