@@ -1,18 +1,21 @@
 {
   "version": 1,
   "last_updated": "2026-12-22",
-  "project_position": "The core architecture and orchestration components are substantially implemented. The next phase is to establish a reliable, repeatable record of project state and then close the remaining permission, observability, and real-model integration gaps.",
+  "project_position": "The core orchestration, per-run adapter, isolated OpenCode/DIND runtime, persistent run state, role-specific settings, and three role prompts are implemented. A real local-model analyst run has successfully produced a detailed analysis plan. Real coder trials have demonstrated test creation and execution, but the coder's iteration handoff remains unreliable and one run reported an inaccurate passing-test summary. The reviewer has not yet been validated in a complete real-model workflow. The immediate focus is correcting role permissions, defining minimal role-specific OpenCode tool profiles, and replacing the coder's text status marker with a structured handoff. Source preservation, resume, lifecycle recovery, persistent events, reporting, and end-to-end reliability remain outstanding.",
   "baseline": [
-    "The source snapshot reports project creation/discovery, role-specific settings, the Docker runtime, persistent orchestration state, coder iteration handling, reviewer verdict handling, and the prosaic run workflow as implemented.",
-    "The source snapshot contains automated tests for prompt files, OpenCode permissions, role settings, coder iteration state and limits, runtime logs, CLI iteration settings, and analyst recovery.",
-    "These are source-reported implementation claims, not a fresh test run performed by this status tool. Re-run tests in the current checkout before relying on them."
+    "Source inspection shows that the CLI, project management, per-run runtime, adapter integration, rootless DIND orchestration, role-specific settings, persistent orchestration state, coder iteration state, reviewer verdict parsing, and three-role runner are implemented.",
+    "Automated tests exist for role settings, OpenCode configuration, prompt loading, coder iteration state and limits, runtime logs, CLI iteration settings, analyst recovery, and project-status management. These are source-reported tests, not a fresh test run.",
+    "A real local-model analyst run 20261221T203721Z-bcc4b4f6 completed and produced a detailed analysis document. INT-001 criteria A and B have been verified by the user.",
+    "Real coder trials on 2026-12-22 created tests and executed them, but did not complete the required status handoff. The latest reported test summary was inconsistent with the user's independent test result. No complete reviewer cycle has yet been demonstrated.",
+    "The published archive is a source snapshot. Re-run focused and full tests in the current checkout before relying on source-reported test coverage."
   ],
   "decisions": [
     "project-status.json is the authoritative machine-readable implementation tracker.",
     "IMPLEMENTATION_STATUS.md is generated from project-status.json and must not be edited manually.",
     "prosaic-spec.md defines requirements; its later addenda/reconciliation sections must be considered when interpreting older sections.",
     "AI_WORKFLOW.md defines the collaboration and source-archive protocol.",
-    "A task is complete only after its acceptance criteria have been individually verified and a human explicitly signs it off."
+    "A task is complete only after its acceptance criteria have been individually verified and a human explicitly signs it off.",
+    "After every substantive implementation or validation milestone, reconcile project-status.json, record evidence against existing acceptance criteria, and add newly discovered work before moving to the next task."
   ],
   "current_next_task": "SEC-001",
   "tasks": [
@@ -179,12 +182,14 @@
       "category": "Integration",
       "status": "pending",
       "priority": 5,
-      "description": "Demonstrate the complete two-loop workflow with real local models, including coder self-testing, independent review, revision handoff, and final outcome recording.",
+      "description": "Demonstrate the complete two-loop workflow with real local models, including coder self-testing, independent review, revision handoff, and final outcome recording.\n\nReal-model trials observed 2026-12-22: the coder created test files and ran tests, but failed to provide the required completion marker. A subsequent run reported 26 passing tests despite the user's independent run finding 25 passed and 1 failed. The reviewer has not yet completed a real-model assessment. These trials do not satisfy end-to-end acceptance.",
       "dependencies": [
         "SEC-001",
         "INT-001",
         "MODEL-001",
-        "RT-001"
+        "RT-001",
+        "AGENT-001",
+        "AGENT-002"
       ],
       "acceptance": [
         {
@@ -476,6 +481,359 @@
       "verification": [],
       "completion": null,
       "blocked_reason": "Deferred by project priority; not required for the next core workflow milestone."
+    },
+    {
+      "id": "AGENT-001",
+      "title": "Define and enforce role-specific OpenCode tool profiles",
+      "category": "Agents",
+      "status": "pending",
+      "priority": 12,
+      "description": "Inventory the tools exposed by the pinned OpenCode version and define minimal role-specific tool profiles. Reduce unnecessary model-visible tools while preserving the capabilities each role needs. Verify the resulting profiles with the actual OpenCode version used by Prosaic.",
+      "dependencies": [
+        "SEC-001"
+      ],
+      "acceptance": [
+        {
+          "id": "A",
+          "description": "Inventory the actual tools exposed to each role under the pinned OpenCode version.",
+          "verified": false,
+          "evidence": null
+        },
+        {
+          "id": "B",
+          "description": "Define explicit minimal tool profiles for analyst, coder and reviewer.",
+          "verified": false,
+          "evidence": null
+        },
+        {
+          "id": "C",
+          "description": "Ensure unnecessary tools are not exposed to each role.",
+          "verified": false,
+          "evidence": null
+        },
+        {
+          "id": "D",
+          "description": "Verify each role retains the tools needed to perform its responsibilities.",
+          "verified": false,
+          "evidence": null
+        }
+      ],
+      "verification": [],
+      "completion": null,
+      "blocked_reason": null
+    },
+    {
+      "id": "AGENT-002",
+      "title": "Implement structured coder iteration status handoff",
+      "category": "Agents",
+      "status": "pending",
+      "priority": 13,
+      "description": "Replace the coder's fragile Markdown status marker with a dedicated structured OpenCode tool. Prosaic must receive a validated continue or ready_for_review result associated with the correct run and iteration. This is an iteration-completion signal, not a test-quality gate.",
+      "dependencies": [
+        "AGENT-001"
+      ],
+      "acceptance": [
+        {
+          "id": "A",
+          "description": "Register a custom OpenCode tool with a schema restricted to continue and ready_for_review.",
+          "verified": false,
+          "evidence": null
+        },
+        {
+          "id": "B",
+          "description": "Associate each status record with trusted Prosaic run, attempt and iteration identifiers.",
+          "verified": false,
+          "evidence": null
+        },
+        {
+          "id": "C",
+          "description": "Persist the status atomically in a per-run location accessible to Prosaic.",
+          "verified": false,
+          "evidence": null
+        },
+        {
+          "id": "D",
+          "description": "Reject invalid, conflicting or out-of-context status submissions.",
+          "verified": false,
+          "evidence": null
+        },
+        {
+          "id": "E",
+          "description": "Treat a missing status record as an incomplete iteration rather than advancing the workflow.",
+          "verified": false,
+          "evidence": null
+        },
+        {
+          "id": "F",
+          "description": "Remove the coder Markdown status-marker parser and obsolete prompt instructions.",
+          "verified": false,
+          "evidence": null
+        },
+        {
+          "id": "G",
+          "description": "Assess whether reviewer verdicts should use an equivalent structured handoff.",
+          "verified": false,
+          "evidence": null
+        }
+      ],
+      "verification": [],
+      "completion": null,
+      "blocked_reason": null
+    },
+    {
+      "id": "SRC-001",
+      "title": "Implement source provenance and existing-file preservation",
+      "category": "Source preservation",
+      "status": "pending",
+      "priority": 14,
+      "description": "Implement the normative source-preservation rules: record the starting source tree, prevent changes to pre-existing items, allow new test/support files, and independently detect violations after execution.",
+      "dependencies": [
+        "INT-001"
+      ],
+      "acceptance": [
+        {
+          "id": "A",
+          "description": "Record a cryptographic source-tree fingerprint and Git HEAD where available.",
+          "verified": false,
+          "evidence": null
+        },
+        {
+          "id": "B",
+          "description": "Refuse to start when a Git source tree has staged, unstaged or untracked changes.",
+          "verified": false,
+          "evidence": null
+        },
+        {
+          "id": "C",
+          "description": "Prevent modification, replacement, deletion or renaming of pre-existing source files and directories.",
+          "verified": false,
+          "evidence": null
+        },
+        {
+          "id": "D",
+          "description": "Permit creation of new test and supporting files.",
+          "verified": false,
+          "evidence": null
+        },
+        {
+          "id": "E",
+          "description": "Independently compare the final source tree with the baseline and record exact discrepancies.",
+          "verified": false,
+          "evidence": null
+        },
+        {
+          "id": "F",
+          "description": "Handle non-Git source directories without requiring Git as a prerequisite.",
+          "verified": false,
+          "evidence": null
+        }
+      ],
+      "verification": [],
+      "completion": null,
+      "blocked_reason": null
+    },
+    {
+      "id": "RES-001",
+      "title": "Implement prosaic resume and interrupted-iteration recovery",
+      "category": "Run lifecycle",
+      "status": "pending",
+      "priority": 15,
+      "description": "Implement explicit recovery of eligible incomplete runs. Preserve completed role artefacts and state, and restart an interrupted model invocation safely rather than reusing untrusted partial output.",
+      "dependencies": [
+        "INT-002"
+      ],
+      "acceptance": [
+        {
+          "id": "A",
+          "description": "Resume the latest eligible incomplete run.",
+          "verified": false,
+          "evidence": null
+        },
+        {
+          "id": "B",
+          "description": "Resume a specified run by ID.",
+          "verified": false,
+          "evidence": null
+        },
+        {
+          "id": "C",
+          "description": "Reject attempts to resume completed or otherwise ineligible runs.",
+          "verified": false,
+          "evidence": null
+        },
+        {
+          "id": "D",
+          "description": "Preserve completed stages and their durable artefacts.",
+          "verified": false,
+          "evidence": null
+        },
+        {
+          "id": "E",
+          "description": "Restart an interrupted model invocation from a well-defined stage.",
+          "verified": false,
+          "evidence": null
+        },
+        {
+          "id": "F",
+          "description": "Detect and reconcile run-owned resources left by interrupted execution.",
+          "verified": false,
+          "evidence": null
+        },
+        {
+          "id": "G",
+          "description": "Prevent simultaneous processes from resuming the same run.",
+          "verified": false,
+          "evidence": null
+        }
+      ],
+      "verification": [],
+      "completion": null,
+      "blocked_reason": null
+    },
+    {
+      "id": "LIFE-001",
+      "title": "Implement cancellation, infrastructure retries and project run locking",
+      "category": "Run lifecycle",
+      "status": "pending",
+      "priority": 16,
+      "description": "Implement safe cancellation, bounded retries for transient infrastructure failures, and project-level exclusion of conflicting active runs. Keep infrastructure retries separate from coder and reviewer iteration budgets.",
+      "dependencies": [
+        "RES-001"
+      ],
+      "acceptance": [
+        {
+          "id": "A",
+          "description": "Handle Ctrl-C and termination while preserving diagnosable run state.",
+          "verified": false,
+          "evidence": null
+        },
+        {
+          "id": "B",
+          "description": "Stop only containers, networks, volumes and processes owned by the affected run.",
+          "verified": false,
+          "evidence": null
+        },
+        {
+          "id": "C",
+          "description": "Retry transient infrastructure failures within configurable bounded limits.",
+          "verified": false,
+          "evidence": null
+        },
+        {
+          "id": "D",
+          "description": "Do not blindly retry substantive agent failures.",
+          "verified": false,
+          "evidence": null
+        },
+        {
+          "id": "E",
+          "description": "Prevent conflicting active runs for the same Prosaic project.",
+          "verified": false,
+          "evidence": null
+        },
+        {
+          "id": "F",
+          "description": "Handle stale locks safely without allowing concurrent execution.",
+          "verified": false,
+          "evidence": null
+        }
+      ],
+      "verification": [],
+      "completion": null,
+      "blocked_reason": null
+    },
+    {
+      "id": "OBS-001",
+      "title": "Implement persistent run events and headless execution",
+      "category": "Observability",
+      "status": "pending",
+      "priority": 17,
+      "description": "Persist a structured event history for each run and make it available during execution. Support headless operation using the same durable records. Keep incremental process-output streaming in RT-001.",
+      "dependencies": [
+        "RT-001"
+      ],
+      "acceptance": [
+        {
+          "id": "A",
+          "description": "Persist role transitions, tool activity, retries, errors and lifecycle events.",
+          "verified": false,
+          "evidence": null
+        },
+        {
+          "id": "B",
+          "description": "Associate events with run, role, attempt and iteration identifiers.",
+          "verified": false,
+          "evidence": null
+        },
+        {
+          "id": "C",
+          "description": "Make useful execution records available while a run is active.",
+          "verified": false,
+          "evidence": null
+        },
+        {
+          "id": "D",
+          "description": "Support headless execution without losing persistent run records.",
+          "verified": false,
+          "evidence": null
+        },
+        {
+          "id": "E",
+          "description": "Avoid recording hidden model reasoning, credentials or secrets.",
+          "verified": false,
+          "evidence": null
+        }
+      ],
+      "verification": [],
+      "completion": null,
+      "blocked_reason": null
+    },
+    {
+      "id": "REP-001",
+      "title": "Produce durable reports for every run outcome",
+      "category": "Reporting",
+      "status": "pending",
+      "priority": 18,
+      "description": "Produce useful final and interim reports for successful, failed, cancelled, interrupted and exhausted runs. Reports must preserve agent-reported evidence without treating test success as proof of test-suite quality.",
+      "dependencies": [
+        "INT-002",
+        "OBS-001"
+      ],
+      "acceptance": [
+        {
+          "id": "A",
+          "description": "Produce a report for successful, failed, cancelled, interrupted and exhausted runs.",
+          "verified": false,
+          "evidence": null
+        },
+        {
+          "id": "B",
+          "description": "Include analyst output, coder iteration history and reviewer verdicts.",
+          "verified": false,
+          "evidence": null
+        },
+        {
+          "id": "C",
+          "description": "Record reported test commands and results while identifying them as agent-reported evidence.",
+          "verified": false,
+          "evidence": null
+        },
+        {
+          "id": "D",
+          "description": "Distinguish workflow execution outcome from test-suite quality and application correctness.",
+          "verified": false,
+          "evidence": null
+        },
+        {
+          "id": "E",
+          "description": "Produce useful reports when a run fails before all roles have completed.",
+          "verified": false,
+          "evidence": null
+        }
+      ],
+      "verification": [],
+      "completion": null,
+      "blocked_reason": null
     }
   ]
 }

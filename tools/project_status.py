@@ -7,6 +7,7 @@ Uses only the Python standard library.
 from __future__ import annotations
 
 import argparse
+import copy
 import datetime as dt
 import json
 import os
@@ -227,6 +228,82 @@ def git_commit_exists(commit: str) -> bool:
         return False
 
 
+
+def add_tasks(data: dict, proposed: list[dict]) -> dict:
+    """Return a validated copy of data with complete new task records."""
+    if not isinstance(proposed, list) or not proposed:
+        raise ValueError("task file must contain a non-empty JSON list")
+
+    result = copy.deepcopy(data)
+    existing = {task["id"] for task in result["tasks"]}
+    incoming = [task.get("id") for task in proposed if isinstance(task, dict)]
+
+    if len(incoming) != len(proposed):
+        raise ValueError("every proposed task must be a JSON object")
+    if any(not isinstance(task_id, str) or not task_id for task_id in incoming):
+        raise ValueError("every proposed task must have a non-empty string id")
+    if len(incoming) != len(set(incoming)):
+        raise ValueError("duplicate task IDs in input")
+    duplicates = existing.intersection(incoming)
+    if duplicates:
+        raise ValueError("task ID already exists: " + ", ".join(sorted(duplicates)))
+
+    required = {
+        "id", "title", "category", "status", "priority", "description",
+        "dependencies", "acceptance", "verification", "completion",
+        "blocked_reason",
+    }
+    for task in proposed:
+        missing = required - set(task)
+        if missing:
+            raise ValueError(
+                f"{task.get('id', '<unknown>')}: required fields missing: "
+                + ", ".join(sorted(missing))
+            )
+        if task["status"] != "pending":
+            raise ValueError(f"{task['id']}: new tasks must start pending")
+        if not isinstance(task["title"], str) or not task["title"].strip():
+            raise ValueError(f"{task['id']}: title must be non-empty")
+        if not isinstance(task["category"], str) or not task["category"].strip():
+            raise ValueError(f"{task['id']}: category must be non-empty")
+        if isinstance(task["priority"], bool) or not isinstance(task["priority"], int):
+            raise ValueError(f"{task['id']}: priority must be an integer")
+        if not isinstance(task["description"], str) or not task["description"].strip():
+            raise ValueError(f"{task['id']}: description must be non-empty")
+        if not isinstance(task["dependencies"], list):
+            raise ValueError(f"{task['id']}: dependencies must be a list")
+        if not isinstance(task["acceptance"], list) or not task["acceptance"]:
+            raise ValueError(f"{task['id']}: acceptance must be a non-empty list")
+        criterion_ids = []
+        for criterion in task["acceptance"]:
+            if not isinstance(criterion, dict) or not {
+                "id", "description", "verified", "evidence"
+            }.issubset(criterion):
+                raise ValueError(f"{task['id']}: malformed acceptance criterion")
+            if criterion["verified"] is not False or criterion["evidence"] is not None:
+                raise ValueError(f"{task['id']}: new criteria must be unverified")
+            criterion_ids.append(criterion["id"])
+        if len(criterion_ids) != len(set(criterion_ids)):
+            raise ValueError(f"{task['id']}: duplicate acceptance criterion IDs")
+        if task["verification"] != [] or task["completion"] is not None:
+            raise ValueError(f"{task['id']}: new tasks cannot have prior verification/completion")
+        if task["blocked_reason"] is not None:
+            raise ValueError(f"{task['id']}: new tasks cannot have a blocked reason")
+
+    result["tasks"].extend(copy.deepcopy(proposed))
+    validate(result)
+    return result
+
+
+def cmd_add(args):
+    data = load_status()
+    proposed = json.loads(args.file.read_text(encoding="utf-8"))
+    result = add_tasks(data, proposed)
+    save_status(result)
+    render_to_disk(result)
+    print(f"Added {len(proposed)} task(s): " + ", ".join(t["id"] for t in proposed))
+    return 0
+
 def cmd_list(args):
     data = load_status()
     for task in sorted(data["tasks"], key=lambda t: (t.get("priority", 999), t["id"])):
@@ -404,6 +481,8 @@ def build_parser():
         p = sub.add_parser(name, help=help_text)
         p.set_defaults(func=fn)
         return p
+    p = add("add", cmd_add, "Add tasks from a JSON file")
+    p.add_argument("--file", type=Path, required=True)
     add("list", cmd_list, "List all tasks")
     p = add("show", cmd_show, "Show one task and its criteria")
     p.add_argument("task_id")
