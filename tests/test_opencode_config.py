@@ -135,6 +135,63 @@ class OpenCodeConfigTests(unittest.TestCase):
         self.assertEqual(coder["steps"], 48)
         self.assertEqual(reviewer["steps"], 16)
 
+    def test_role_edit_permissions_are_ordered_and_restricted(self):
+        config = build_opencode_config(
+            "http://adapter:18473",
+            "ollama/example",
+        )
+        agents = config["agents"]
+
+        expected = {
+            "analyst": [
+                {"action": "edit", "resource": "*", "effect": "deny"},
+                {
+                    "action": "edit",
+                    "resource": "/doc/analysis.md",
+                    "effect": "allow",
+                },
+            ],
+            "coder": [
+                {"action": "edit", "resource": "*", "effect": "deny"},
+                {
+                    "action": "edit",
+                    "resource": "/src/**",
+                    "effect": "allow",
+                },
+                {
+                    "action": "edit",
+                    "resource": "/doc/**",
+                    "effect": "allow",
+                },
+            ],
+            "reviewer": [
+                {"action": "edit", "resource": "*", "effect": "deny"},
+                {
+                    "action": "edit",
+                    "resource": "/doc/review.md",
+                    "effect": "allow",
+                },
+            ],
+        }
+
+        for role, expected_rules in expected.items():
+            with self.subTest(role=role):
+                actual_rules = [
+                    rule
+                    for rule in agents[role]["permissions"]
+                    if rule["action"] == "edit"
+                ]
+                self.assertEqual(actual_rules, expected_rules)
+
+        reviewer_shell = [
+            rule for rule in agents["reviewer"]["permissions"]
+            if rule["action"] == "shell"
+        ]
+        self.assertEqual(
+            reviewer_shell,
+            [{"action": "shell", "resource": "*", "effect": "allow"}],
+        )
+
     def test_runtime_passes_the_selected_agent_and_complete_prompt(self):
         from pathlib import Path
         from types import SimpleNamespace

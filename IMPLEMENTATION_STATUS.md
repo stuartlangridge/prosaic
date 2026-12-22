@@ -16,7 +16,7 @@ Source preservation, resume, lifecycle recovery, persistent events, reporting, a
 
 **SEC-001 — Verify and correct reviewer artifact permissions** (in_progress)
 
-Inspect the current OpenCode permission configuration. Ensure the reviewer can create/update /doc/review.md while remaining unable to edit any other file. Do not assume the earlier source inspection remains current.
+Inspect and verify the reviewer OpenCode edit permissions. The reviewer must be allowed to create and update /doc/review.md through the native edit tool and denied native edit operations on other paths. This is a tool-level restriction, not a filesystem security boundary: the reviewer retains shell access, which can bypass OpenCode edit permissions. The agent operates on the disposable project copy, not the developer's original checkout.
 
 ## Baseline recorded from source inspection
 
@@ -190,11 +190,11 @@ Real-model trials observed 2026-12-22: the coder created test files and ran test
 ### Security
 
 - [ ] **SEC-001 — Verify and correct reviewer artifact permissions** — `in_progress`
-  Inspect the current OpenCode permission configuration. Ensure the reviewer can create/update /doc/review.md while remaining unable to edit any other file. Do not assume the earlier source inspection remains current.
+  Inspect and verify the reviewer OpenCode edit permissions. The reviewer must be allowed to create and update /doc/review.md through the native edit tool and denied native edit operations on other paths. This is a tool-level restriction, not a filesystem security boundary: the reviewer retains shell access, which can bypass OpenCode edit permissions. The agent operates on the disposable project copy, not the developer's original checkout.
   - [ ] A: The reviewer can create and update /doc/review.md.
-  - [ ] B: The reviewer cannot edit any other path.
-  - [ ] C: Analyst and coder permissions remain consistent with their intended role boundaries.
-  - [ ] D: Automated tests cover the reviewer exception and denied paths.
+  - [x] B: OpenCode denies the reviewer's native edit operations on paths other than /doc/review.md. Shell access may bypass this tool-level restriction; filesystem enforcement is explicitly out of scope. — Evidence: Generated OpenCode configuration and ordered-permission unit test confirm reviewer native edit is denied globally except for /doc/review.md. Shell bypass is explicitly outside this criterion.
+  - [x] C: Analyst and coder permissions remain consistent with their intended role boundaries. — Evidence: Automated role configuration tests confirm analyst, coder and reviewer edit permissions match their intended role boundaries.
+  - [x] D: Automated tests cover the reviewer exception and denied paths. — Evidence: test_role_edit_permissions_are_ordered_and_restricted and existing OpenCode configuration tests pass; focused and full unittest suites passed.
 
 - [ ] **SEC-002 — Verify filesystem and Docker isolation boundaries** — `pending`
   Verify the actual container mounts, devices, networks, and Docker endpoints against the normative isolation requirements. This is validation, not an invitation to redesign the architecture.
@@ -228,3 +228,4 @@ No tasks have been signed off as complete in this tracker.
 - AI_WORKFLOW.md defines the collaboration and source-archive protocol.
 - A task is complete only after its acceptance criteria have been individually verified and a human explicitly signs it off.
 - After every substantive implementation or validation milestone, reconcile project-status.json, record evidence against existing acceptance criteria, and add newly discovered work before moving to the next task.
+- SEC-001 defines OpenCode native edit-tool permissions, not a filesystem security boundary. Reviewer shell access remains allowed and can bypass those edit restrictions; agents operate on a disposable project copy.

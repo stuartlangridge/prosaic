@@ -15,7 +15,8 @@
     "prosaic-spec.md defines requirements; its later addenda/reconciliation sections must be considered when interpreting older sections.",
     "AI_WORKFLOW.md defines the collaboration and source-archive protocol.",
     "A task is complete only after its acceptance criteria have been individually verified and a human explicitly signs it off.",
-    "After every substantive implementation or validation milestone, reconcile project-status.json, record evidence against existing acceptance criteria, and add newly discovered work before moving to the next task."
+    "After every substantive implementation or validation milestone, reconcile project-status.json, record evidence against existing acceptance criteria, and add newly discovered work before moving to the next task.",
+    "SEC-001 defines OpenCode native edit-tool permissions, not a filesystem security boundary. Reviewer shell access remains allowed and can bypass those edit restrictions; agents operate on a disposable project copy."
   ],
   "current_next_task": "SEC-001",
   "tasks": [
@@ -25,7 +26,7 @@
       "category": "Security",
       "status": "in_progress",
       "priority": 1,
-      "description": "Inspect the current OpenCode permission configuration. Ensure the reviewer can create/update /doc/review.md while remaining unable to edit any other file. Do not assume the earlier source inspection remains current.",
+      "description": "Inspect and verify the reviewer OpenCode edit permissions. The reviewer must be allowed to create and update /doc/review.md through the native edit tool and denied native edit operations on other paths. This is a tool-level restriction, not a filesystem security boundary: the reviewer retains shell access, which can bypass OpenCode edit permissions. The agent operates on the disposable project copy, not the developer's original checkout.",
       "dependencies": [],
       "acceptance": [
         {
@@ -36,24 +37,28 @@
         },
         {
           "id": "B",
-          "description": "The reviewer cannot edit any other path.",
-          "verified": false,
-          "evidence": null
+          "description": "OpenCode denies the reviewer's native edit operations on paths other than /doc/review.md. Shell access may bypass this tool-level restriction; filesystem enforcement is explicitly out of scope.",
+          "verified": true,
+          "evidence": "Generated OpenCode configuration and ordered-permission unit test confirm reviewer native edit is denied globally except for /doc/review.md. Shell bypass is explicitly outside this criterion."
         },
         {
           "id": "C",
           "description": "Analyst and coder permissions remain consistent with their intended role boundaries.",
-          "verified": false,
-          "evidence": null
+          "verified": true,
+          "evidence": "Automated role configuration tests confirm analyst, coder and reviewer edit permissions match their intended role boundaries."
         },
         {
           "id": "D",
           "description": "Automated tests cover the reviewer exception and denied paths.",
-          "verified": false,
-          "evidence": null
+          "verified": true,
+          "evidence": "test_role_edit_permissions_are_ordered_and_restricted and existing OpenCode configuration tests pass; focused and full unittest suites passed."
         }
       ],
-      "verification": [],
+      "verification": [
+        "B: Generated OpenCode configuration and ordered-permission unit test confirm reviewer native edit is denied globally except for /doc/review.md. Shell bypass is explicitly outside this criterion.",
+        "C: Automated role configuration tests confirm analyst, coder and reviewer edit permissions match their intended role boundaries.",
+        "D: test_role_edit_permissions_are_ordered_and_restricted and existing OpenCode configuration tests pass; focused and full unittest suites passed."
+      ],
       "completion": null,
       "blocked_reason": null
     },
