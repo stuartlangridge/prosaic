@@ -23,7 +23,7 @@
       "id": "SEC-001",
       "title": "Verify and correct reviewer artifact permissions",
       "category": "Security",
-      "status": "pending",
+      "status": "in_progress",
       "priority": 1,
       "description": "Inspect the current OpenCode permission configuration. Ensure the reviewer can create/update /doc/review.md while remaining unable to edit any other file. Do not assume the earlier source inspection remains current.",
       "dependencies": [],

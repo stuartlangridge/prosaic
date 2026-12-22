@@ -14,7 +14,7 @@ Source preservation, resume, lifecycle recovery, persistent events, reporting, a
 
 ## Current next task
 
-**SEC-001 — Verify and correct reviewer artifact permissions** (pending)
+**SEC-001 — Verify and correct reviewer artifact permissions** (in_progress)
 
 Inspect the current OpenCode permission configuration. Ensure the reviewer can create/update /doc/review.md while remaining unable to edit any other file. Do not assume the earlier source inspection remains current.
 
@@ -189,7 +189,7 @@ Real-model trials observed 2026-12-22: the coder created test files and ran test
 
 ### Security
 
-- [ ] **SEC-001 — Verify and correct reviewer artifact permissions** — `pending`
+- [ ] **SEC-001 — Verify and correct reviewer artifact permissions** — `in_progress`
   Inspect the current OpenCode permission configuration. Ensure the reviewer can create/update /doc/review.md while remaining unable to edit any other file. Do not assume the earlier source inspection remains current.
   - [ ] A: The reviewer can create and update /doc/review.md.
   - [ ] B: The reviewer cannot edit any other path.
