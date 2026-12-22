@@ -3,7 +3,7 @@
 > GENERATED FILE — DO NOT EDIT BY HAND.
 > Edit `project-status.json` and run `python tools/project_status.py render`.
 
-Last updated: 2026-12-20
+Last updated: 2026-12-22
 
 ## Current position
 
@@ -48,8 +48,8 @@ Inspect the current OpenCode permission configuration. Ensure the reviewer can c
 
 Observed 2026-12-20: the first real-model trial against a small Python project failed because the analyst model exited successfully without creating /doc/analysis.md. It used read tools but did not invoke a file-writing tool. The automatic corrective invocation also failed to create the artifact. The cause and remedy remain to be established; investigate model behaviour, OpenCode tool execution, the Ollama adapter, and their interaction.
   Dependencies: RT-001
-  - [ ] A: A real Prosaic run starts and completes the analyst phase using local inference.
-  - [ ] B: A useful /doc/analysis.md is produced with project understanding and test strategy.
+  - [x] A: A real Prosaic run starts and completes the analyst phase using local inference. — Evidence: Real local-model analyst run 20261221T203721Z-bcc4b4f6 completed successfully.
+  - [x] B: A useful /doc/analysis.md is produced with project understanding and test strategy. — Evidence: Run 20261221T203721Z-bcc4b4f6 produced a detailed worklog/analysis.md; the analyst read the completed artifact back.
   - [ ] C: The analyst does not modify project source files.
   - [ ] D: Execution progress and diagnostics are observable in persistent logs.
   - [ ] E: The analyst reliably creates /doc/analysis.md using its permitted file-writing capability and reads the completed artifact back; failure to create it is diagnosed and reported clearly.

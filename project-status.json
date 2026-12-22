@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "last_updated": "2026-12-20",
+  "last_updated": "2026-12-22",
   "project_position": "The core architecture and orchestration components are substantially implemented. The next phase is to establish a reliable, repeatable record of project state and then close the remaining permission, observability, and real-model integration gaps.",
   "baseline": [
     "The source snapshot reports project creation/discovery, role-specific settings, the Docker runtime, persistent orchestration state, coder iteration handling, reviewer verdict handling, and the prosaic run workflow as implemented.",
@@ -138,14 +138,14 @@
         {
           "id": "A",
           "description": "A real Prosaic run starts and completes the analyst phase using local inference.",
-          "verified": false,
-          "evidence": null
+          "verified": true,
+          "evidence": "Real local-model analyst run 20261221T203721Z-bcc4b4f6 completed successfully."
         },
         {
           "id": "B",
           "description": "A useful /doc/analysis.md is produced with project understanding and test strategy.",
-          "verified": false,
-          "evidence": null
+          "verified": true,
+          "evidence": "Run 20261221T203721Z-bcc4b4f6 produced a detailed worklog/analysis.md; the analyst read the completed artifact back."
         },
         {
           "id": "C",
@@ -166,7 +166,10 @@
           "evidence": null
         }
       ],
-      "verification": [],
+      "verification": [
+        "A: Real local-model analyst run 20261221T203721Z-bcc4b4f6 completed successfully.",
+        "B: Run 20261221T203721Z-bcc4b4f6 produced a detailed worklog/analysis.md; the analyst read the completed artifact back."
+      ],
       "completion": null,
       "blocked_reason": null
     },
