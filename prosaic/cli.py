@@ -45,6 +45,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="Maximum implementation iterations per coder attempt (default: 3)",
     )
 
+    run.add_argument(
+        "--temporarily-skip-analyst",
+        action="store_true",
+        help="Skip the analyst and reuse the existing worklog/analysis.md",
+    )
+
     runs = commands.add_parser("runs", help="Manage orchestration runs")
     run_commands = runs.add_subparsers(
         dest="run_command",
@@ -121,6 +127,7 @@ def main() -> int:
                 project,
                 max_revisions=args.max_revisions,
                 max_coder_iterations=args.max_coder_iterations,
+                skip_analyst=args.temporarily_skip_analyst,
             )
             print_run(state)
             if state["status"] == "approved":

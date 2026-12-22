@@ -45,6 +45,7 @@ def create_run(
     project: Path,
     max_revisions: int = 2,
     max_coder_iterations: int = 3,
+    skip_analyst: bool = False,
 ) -> dict:
     if (
         isinstance(max_revisions, bool)
@@ -82,7 +83,7 @@ def create_run(
         "created_at": now,
         "updated_at": now,
         "status": "ready",
-        "current_role": "analyst",
+        "current_role": "coder" if skip_analyst else "analyst",
         "max_revisions": max_revisions,
         "revisions": 0,
         "max_coder_iterations": max_coder_iterations,

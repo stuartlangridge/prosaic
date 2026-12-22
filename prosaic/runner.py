@@ -126,6 +126,21 @@ been addressed and the available evidence supports submission.
 
 There must be exactly one status marker in the file. Replace the previous
 iteration's marker when updating the log. Do not put text after the marker.
+
+IMPORTANT: The status marker is part of `/doc/implementation-log.md`,
+not merely your final conversational response.
+
+Before finishing this iteration:
+1. Finish all implementation and test work.
+2. Update `/doc/implementation-log.md` with the actual results.
+3. Put exactly one status marker on its own final non-empty line:
+   `PROSAIC_CODER_STATUS: continue` if more work is needed, or
+   `PROSAIC_CODER_STATUS: ready_for_review` if the work is complete.
+4. Do not format the marker as Markdown or put it in a code block.
+5. Read `/doc/implementation-log.md` back and verify that its final
+   non-empty line is exactly the chosen marker.
+
+Do not finish the iteration until that verification succeeds.
 """
     elif role == "reviewer":
         prompt += """
@@ -325,10 +340,22 @@ def run_workflow(
     max_revisions: int = 2,
     runtime_factory=None,
     max_coder_iterations: int = 3,
+    skip_analyst: bool = False,
 ) -> dict:
     """Execute a complete analyst/coder/reviewer workflow."""
 
     project = Path(project).resolve()
+
+    if skip_analyst:
+        analysis = project / ROLE_ARTIFACTS["analyst"]
+        if not analysis.is_file() or not analysis.read_text(
+            encoding="utf-8"
+        ).strip():
+            raise WorkflowError(
+                "--temporarily-skip-analyst requires an existing, "
+                "non-empty worklog/analysis.md"
+            )
+
 
     settings = load_settings(project)
     defaults = settings.get("defaults", {})
@@ -355,6 +382,7 @@ def run_workflow(
         project,
         max_revisions=max_revisions,
         max_coder_iterations=max_coder_iterations,
+        skip_analyst=skip_analyst,
     )
     run_id = state["run_id"]
 
@@ -369,15 +397,18 @@ def run_workflow(
         runtime = runtime_factory(project, run_id, settings)
 
         # Start and verify every component before beginning the first role.
-        analyst_model = prompts["analyst"][0]["model"]
-        runtime.start(analyst_model)
+        startup_role = "coder" if skip_analyst else "analyst"
+        startup_model = prompts[startup_role][0]["model"]
+        runtime.start(startup_model)
         runtime.start_dind()
         runtime.wait_for_dind()
-        runtime.start_opencode(analyst_model)
+        runtime.start_opencode(startup_model)
         runtime.wait_for_opencode()
 
         # Validate every role model before beginning any agent work.
         for role in ("analyst", "coder", "reviewer"):
+            if skip_analyst and role == "analyst":
+                continue
             role_model = prompts[role][0]["model"]
             runtime.verify_model(role_model)
             runtime.wait_for_opencode_model(role_model)
